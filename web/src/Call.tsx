@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { sb, rpc, newId, type Me, type Person } from "./api";
+import { ring } from "./device";
 
 type State = { id: string; conv: number; peer: string; video: boolean; name: string; phase: "incoming" | "outgoing" | "active" };
 type Signal = { conversation_id: number; call_id: string; from_id: string; to_id: string; created_at: string;
@@ -96,7 +97,6 @@ export function useCall(me: Me, people: Person[]) {
       update({ id: x.call_id, conv: x.conversation_id, peer: x.from_id, video: !!d.video,
         name: names.current.find((p) => p.id === x.from_id)?.display_name ?? "Người thân", phase: "incoming" });
       timer.current = window.setTimeout(cleanup, 45_000);
-      navigator.vibrate?.([400, 200, 400]);
       return;
     }
     if (!s || x.call_id !== s.id || x.from_id !== s.peer) return;
@@ -139,6 +139,7 @@ export function useCall(me: Me, people: Person[]) {
   }, [me.id]);
 
   useEffect(() => { if (local.current) local.current.srcObject = media.current; }, [state?.phase]);
+  useEffect(() => (state?.phase === "incoming" ? ring() : undefined), [state?.phase]);
 
   const toggle = (kind: "audio" | "video", off: boolean) => media.current?.getTracks().filter((t) => t.kind === kind).forEach((t) => (t.enabled = !off));
 

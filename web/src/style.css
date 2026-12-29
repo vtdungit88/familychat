@@ -56,3 +56,5 @@ time{display:block;font-size:.72rem;color:var(--muted);margin-top:4px}.tools but
  .chat-head{gap:6px;padding-left:6px;padding-right:6px;background:var(--blue);color:#fff}.chat-head small,.chat-head .head-btn,.chat-head .back{color:#fff;background:none}.chat-head .avatar{display:none}
  .search{padding-top:max(12px,env(safe-area-inset-top))}
 }
+.banner{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 12px;background:#fff6d9;border-bottom:1px solid #f0dc9a;font-size:.9rem}
+.banner span{flex:1 1 100%}.banner button{min-height:38px;padding:6px 14px}.login .banner{border:0;border-radius:12px;margin-top:16px}

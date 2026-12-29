@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { sb, rpc, account, email, tell, type Me } from "./api";
+import { enablePush, install, installed } from "./device";
 
 const actions: Record<string, string> = { "family.create": "Tạo gia đình", approve: "Duyệt", suspend: "Khoá", ADMIN: "Cấp quyền quản trị", MEMBER: "Gỡ quyền quản trị",
   "member.reject": "Từ chối", "member.reset_password": "Đặt lại mật khẩu", "invite.rotate": "Đổi mã gia đình", "invite.revoke": "Thu hồi mã" };
@@ -35,7 +36,10 @@ export function Settings({ me, tick, back, onLogout }: { me: Me; tick: number; b
 
   return <div className="page"><div className="bar"><button onClick={back}>←</button><b>Cài đặt</b></div><div className="scroll">
     <p><b>{me.display_name}</b> (@{me.username}) · {roles[me.role]}</p>
-    <div className="actions"><button onClick={changePassword}>Đổi mật khẩu</button>
+    <div className="actions">
+      {!installed() && <button onClick={() => void install()}>📲 Cài ứng dụng</button>}
+      <button onClick={() => enablePush(true).then(() => alert("Đã bật thông báo trên thiết bị này")).catch(tell)}>🔔 Bật thông báo</button>
+      <button onClick={changePassword}>Đổi mật khẩu</button>
       <button onClick={onLogout}>Đăng xuất</button></div>
     {isAdmin && data && <>
       <h3>Thành viên</h3>

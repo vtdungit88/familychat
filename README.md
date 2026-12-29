@@ -17,7 +17,7 @@ Nên tắt Authentication → Sign In / Providers → "Allow new users to sign u
 - Chưa có mã hoá đầu cuối; người quản dự án Supabase đọc được dữ liệu.
 - Gọi điện chỉ dùng STUN: có thể không nối được qua 4G. Thêm TURN bằng biến build `VITE_ICE_SERVERS` (JSON).
   Giá trị đó nằm công khai trong trang web, nên dùng thông tin TURN ngắn hạn hoặc chuyển sang cấp qua Edge Function.
-- Chưa có thông báo đẩy: chỉ nhận cuộc gọi khi đang mở ứng dụng.
+- Thông báo đẩy: khi ứng dụng đóng, cuộc gọi đến chỉ hiện thông báo (không đổ chuông toàn màn hình như ứng dụng gốc) và người gọi chờ tối đa 45 giây. iPhone phải thêm vào màn hình chính (iOS 16.4+) mới nhận được. Chưa thử trên điện thoại thật.
 - Gói miễn phí: 500 MB dữ liệu, 1 GB tệp (ứng dụng chặn ở 900 MB), tệp tối đa 50 MB; dự án có thể bị tạm dừng nếu lâu không dùng;
   không có sao lưu tự động.
 - Chủ gia đình quên mật khẩu: đặt lại trong Supabase Dashboard → Authentication → Users.
@@ -25,6 +25,11 @@ Nên tắt Authentication → Sign In / Providers → "Allow new users to sign u
 ## Phát triển
 `npm ci && npm run dev` · `npm run typecheck` · `npm run build`
 Schema: `supabase/migrations/` (đã áp dụng). Hàm: `supabase/functions/` (đã triển khai).
+
+## Cài vào điện thoại và bật thông báo
+- Android (Chrome): mở trang, bấm **Cài đặt** ở dải thông báo, rồi **Cho phép** thông báo.
+- iPhone (Safari): Chia sẻ → Thêm vào MH chính, mở từ biểu tượng, đăng nhập, bấm **Cho phép**.
+- Mở từ Zalo/Facebook thì chọn "Mở bằng trình duyệt" trước.
 
 ## Đã kiểm tra / chưa kiểm tra
 Đã: phân quyền RLS; đăng ký, duyệt, nhắn tin, tải tệp, đặt lại mật khẩu, từ chối, xoá tệp hết hạn qua API thật.

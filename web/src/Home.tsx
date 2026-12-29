@@ -5,6 +5,8 @@ import { Chat } from "./Chat";
 import { Settings } from "./Settings";
 import { useCall } from "./Call";
 import { Icon } from "./Icon";
+import { Banners } from "./Banners";
+import { beep, disablePush } from "./device";
 
 export const title = (c: Conv, me: string) => c.type === "DIRECT" ? c.members?.find((m) => m.id !== me)?.name ?? "Tài khoản đã khoá" : c.title!;
 
@@ -21,7 +23,7 @@ export function Home({ me, family, onLogout }: { me: Me; family: string; onLogou
   const channel = useRef<RealtimeChannel | null>(null);
   const call = useCall(me, people);
 
-  const logout = useCallback(() => { void sb.auth.signOut().finally(onLogout); }, [onLogout]);
+  const logout = useCallback(() => { void disablePush().catch(() => {}).then(() => sb.auth.signOut()).finally(onLogout); }, [onLogout]);
   const reload = useCallback(async () => {
     try {
       const mine = await sb.from("profiles").select("status").eq("id", me.id).maybeSingle();
@@ -36,6 +38,15 @@ export function Home({ me, family, onLogout }: { me: Me; family: string; onLogou
   }, [me.id, logout]);
 
   useEffect(() => { void reload(); }, [tick, reload]);
+  // số tin chưa đọc trên tiêu đề và biểu tượng ứng dụng, kèm âm báo
+  const unread = convs.reduce((n, c) => n + c.unread, 0), before = useRef<number | null>(null);
+  useEffect(() => {
+    if (before.current !== null && unread > before.current) beep();
+    if (convs.length) before.current = unread;
+    document.title = unread ? `(${unread}) FamilyChat` : "FamilyChat";
+    const n = navigator as any;
+    void (unread ? n.setAppBadge?.(unread) : n.clearAppBadge?.())?.catch(() => {});
+  }, [unread, convs.length]);
   useEffect(() => {
     let timer = 0, typed = 0;
     const changed = () => { clearTimeout(timer); timer = window.setTimeout(() => setTick((n) => n + 1), 150); };
@@ -87,6 +98,7 @@ export function Home({ me, family, onLogout }: { me: Me; family: string; onLogou
       <div className="search"><div className="grow"><b>{family}</b><small>{live ? me.display_name : "Đang kết nối…"}</small></div>
         <button className="head-btn" onClick={() => setPanel("new")} aria-label="Trò chuyện mới"><Icon name="plus" /></button>
         <input type="search" placeholder="Tìm kiếm" value={search} onChange={(e) => setSearch(e.target.value)} /></div>
+      <Banners notify />
       <nav>{shown.map((c) => <button key={c.id} className={c.id === open ? "row on" : "row"} onClick={() => { setOpen(c.id); setPanel(""); }}>
         <span className="avatar">{c.type === "DIRECT" ? title(c, me.id)[0] : "👪"}
           {c.type === "DIRECT" && c.members?.some((m) => m.id !== me.id && online.has(m.id)) && <i />}</span>

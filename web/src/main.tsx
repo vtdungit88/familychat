@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { sb, rpc, account, email, icon, type Me } from "./api";
 import { Home } from "./Home";
+import { Banners } from "./Banners";
 import "./style.css";
 
 type Field = [name: string, label: string, type?: string];
@@ -61,6 +62,7 @@ function App() {
 
   return <main className="shell login">
     <header><img src={icon} alt="" /><div><h1>{status.familyName ?? "FamilyChat"}</h1><p>Không gian riêng của gia đình</p></div></header>
+    <Banners notify={false} />
     <section className="card">
       {code ? <>
         <h2>Mã gia đình</h2><p className="code">{code}</p>
