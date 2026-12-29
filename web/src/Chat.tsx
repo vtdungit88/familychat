@@ -1,16 +1,22 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { sb, rpc, messages, newId, tell, type Conv, type Me, type Msg } from "./api";
 import { title } from "./Home";
+import { Composer } from "./Composer";
+import { Icon } from "./Icon";
 
+// biến đường link thành liên kết bấm được
+const linkify = (text: string) => text.split(/(https?:\/\/[^\s]+)/g).map((p, i) => i % 2 ? <a key={i} href={p} target="_blank" rel="noreferrer noopener">{p}</a> : p);
+const isSticker = (body: string) => body.length <= 16 && /^(\p{Extended_Pictographic}|\u200d|\ufe0f)+$/u.test(body);
 const size = (n: number) => n < 1048576 ? `${Math.ceil(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`;
 const merge = (a: Msg[], b: Msg[]) => [...new Map([...a, ...b].map((m) => [m.id, m])).values()].sort((x, y) => x.id - y.id);
 
 export function Chat({ me, conv, tick, typing, onTyping, online, back, call }: { me: Me; conv: Conv; tick: number; typing: string;
-  onTyping: () => void; online: Set<string>; back: () => void; call: (conversationId: number, peer: string, video: boolean, name: string) => void }) {
+  onTyping: () => void; online: Set<string>; back: () => void; call: (peer: string, video: boolean, name: string) => void }) {
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [text, setText] = useState("");
   const [more, setMore] = useState(false);
   const [sending, setSending] = useState(false);
+  const [callKind, setCallKind] = useState<"" | "voice" | "video">("");
   const box = useRef<HTMLDivElement>(null), stick = useRef(true), lastTyped = useRef(0), pendingId = useRef(newId());
 
   const load = () => messages(conv.id).then((r) => {
@@ -38,13 +44,16 @@ export function Chat({ me, conv, tick, typing, onTyping, online, back, call }: {
     } catch (e) { tell(e); }
     setSending(false);
   }
-  async function upload(files: FileList | null) {
+  async function quick(body: string) {
+    try { await rpc("send_message", { conv: conv.id, body, client_id: newId() }); stick.current = true; await load(); } catch (e) { tell(e); }
+  }
+  async function upload(files: File[]) {
     setSending(true);
-    for (const f of Array.from(files ?? [])) {
+    for (const f of files) {
       try {
         if (f.size > 50 * 1048576) throw new Error(`"${f.name}" vượt quá 50 MB`);
         const path = `${conv.id}/${newId()}`;
-        const type = /^(image\/(jpeg|png|gif|webp)|video\/(mp4|webm|quicktime)|audio\/(mpeg|ogg|mp4))$/.test(f.type) ? f.type : "application/octet-stream";
+        const type = /^(image\/(jpeg|png|gif|webp)|video\/(mp4|webm|quicktime)|audio\/(mpeg|ogg|mp4|webm))$/.test(f.type) ? f.type : "application/octet-stream";
         const up = await sb.storage.from("files").upload(path, f, { contentType: type });
         if (up.error) throw new Error(up.error.message);
         await rpc("attach_file", { conv: conv.id, path, name: f.name });
@@ -69,20 +78,25 @@ export function Chat({ me, conv, tick, typing, onTyping, online, back, call }: {
   const other = conv.members?.find((m) => m.id !== me.id);
 
   return <div className="page">
-    <div className="bar"><button className="back" onClick={back} aria-label="Quay lại">←</button>
+    <div className="bar chat-head"><button className="back" onClick={back} aria-label="Quay lại"><Icon name="back" /></button>
+      <span className="avatar">{conv.type === "DIRECT" ? title(conv, me.id)[0] : "👪"}</span>
       <div className="grow"><b>{title(conv, me.id)}</b><small>{typing ? `${typing} đang nhập…`
-        : conv.type === "DIRECT" ? (other && online.has(other.id) ? "Đang trực tuyến" : "Ngoại tuyến") : `${conv.members?.length} thành viên`}</small></div>
-      {conv.type === "DIRECT" && other && <>
-        <button onClick={() => call(conv.id, other.id, false, other.name)} aria-label="Gọi thoại">📞</button>
-        <button onClick={() => call(conv.id, other.id, true, other.name)} aria-label="Gọi video">🎥</button></>}
+        : conv.type === "DIRECT" ? (other && online.has(other.id) ? "Đang hoạt động" : "Không hoạt động") : `${conv.members?.length} thành viên`}</small></div>
+      {(["voice", "video"] as const).map((k) => <button key={k} className="head-btn" aria-label={k === "voice" ? "Gọi thoại" : "Gọi video"} title={k === "voice" ? "Gọi thoại" : "Gọi video"}
+        onClick={() => conv.type === "DIRECT" && other ? call(other.id, k === "video", other.name) : setCallKind(callKind === k ? "" : k)}>
+        <Icon name={k === "voice" ? "phone" : "video"} /></button>)}
       {conv.type === "GROUP" && <button onClick={() => confirm("Rời nhóm này?") && rpc("leave_group", { conv: conv.id }).then(back).catch(tell)}>Rời nhóm</button>}
     </div>
+    {callKind && <div className="call-pick"><b>{callKind === "video" ? "Gọi video cho ai?" : "Gọi thoại cho ai?"}</b>
+      {conv.members?.filter((m) => m.id !== me.id).map((m) =>
+        <button key={m.id} onClick={() => { call(m.id, callKind === "video", m.name); setCallKind(""); }}>{m.name}{online.has(m.id) ? " 🟢" : ""}</button>)}
+      {(conv.members?.length ?? 0) < 2 && <span>Chưa có thành viên khác để gọi.</span>}</div>}
     <div className="scroll msgs" ref={box} onScroll={(e) => { const b = e.currentTarget; stick.current = b.scrollHeight - b.scrollTop - b.clientHeight < 80; }}>
       {more && <button className="link" onClick={() => older().catch(tell)}>Xem tin cũ hơn</button>}
       {msgs.map((m) => m.system ? <p key={m.id} className="system">{m.body}</p> :
         <div key={m.id} className={m.sender_id === me.id ? "msg mine" : "msg"}>
           {m.sender_id !== me.id && conv.type !== "DIRECT" && <small>{m.sender?.display_name}</small>}
-          {m.deleted_at ? <i>Tin nhắn đã xoá</i> : m.files[0] ? <Attachment f={m.files[0]} /> : <span className="text">{m.body}</span>}
+          {m.deleted_at ? <i>Tin nhắn đã xoá</i> : m.files[0] ? <Attachment f={m.files[0]} /> : <span className={isSticker(m.body ?? "") ? "sticker" : "text"}>{linkify(m.body ?? "")}</span>}
           <time>{new Date(m.created_at).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })}
             {m.edited_at && " · đã sửa"}{m.id === mine && ` · ${status(m)}`}</time>
           {m.sender_id === me.id && !m.deleted_at && <span className="tools">
@@ -90,14 +104,9 @@ export function Chat({ me, conv, tick, typing, onTyping, online, back, call }: {
             <button onClick={() => confirm("Xoá tin nhắn này với mọi người?") && act("delete_message", { message_id: m.id })}>Xoá</button></span>}
         </div>)}
     </div>
-    <div className="composer">
-      <label className="attach" aria-label="Gửi ảnh hoặc tệp">📎<input type="file" multiple hidden onChange={(e) => { void upload(e.target.files); e.target.value = ""; }} /></label>
-      <textarea rows={1} value={text} placeholder="Nhắn tin…" maxLength={4000}
-        onChange={(e) => { setText(e.target.value); pendingId.current = newId();
-          if (Date.now() - lastTyped.current > 2000) { lastTyped.current = Date.now(); onTyping(); } }}
-        onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && matchMedia("(pointer:fine)").matches) { e.preventDefault(); void send(); } }} />
-      <button className="primary" disabled={sending} onClick={send}>{sending ? "…" : "Gửi"}</button>
-    </div>
+    <Composer text={text} busy={sending} onSend={send} onQuick={quick} onFiles={upload}
+      setText={(v) => { setText(v); pendingId.current = newId(); }}
+      onTyping={() => { if (Date.now() - lastTyped.current > 2000) { lastTyped.current = Date.now(); onTyping(); } }} />
   </div>;
 }
 

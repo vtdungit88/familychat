@@ -4,6 +4,7 @@ import { sb, rpc, tell, icon, type Conv, type Me, type Msg, type Person } from "
 import { Chat } from "./Chat";
 import { Settings } from "./Settings";
 import { useCall } from "./Call";
+import { Icon } from "./Icon";
 
 export const title = (c: Conv, me: string) => c.type === "DIRECT" ? c.members?.find((m) => m.id !== me)?.name ?? "Tài khoản đã khoá" : c.title!;
 
@@ -13,6 +14,7 @@ export function Home({ me, family, onLogout }: { me: Me; family: string; onLogou
   const [online, setOnline] = useState<Set<string>>(new Set());
   const [open, setOpen] = useState<number | null>(null);
   const [panel, setPanel] = useState<"" | "new" | "settings">("");
+  const [search, setSearch] = useState("");
   const [live, setLive] = useState(false);
   const [tick, setTick] = useState(0); // tăng mỗi khi dữ liệu trên máy chủ thay đổi
   const [typing, setTyping] = useState<{ conv: number; name: string } | null>(null);
@@ -60,20 +62,41 @@ export function Home({ me, family, onLogout }: { me: Me; family: string; onLogou
     try { const id = await rpc<number>("create_conversation", { title: null, ...args }); await reload(); setOpen(id); setPanel(""); } catch (e) { tell(e); }
   }
 
+  async function callPerson(peer: string, video: boolean, name: string) {
+    try {
+      const id = await rpc<number>("create_conversation", { kind: "DIRECT", title: null, member_ids: [peer] });
+      await reload(); setOpen(id); await call.start(id, peer, video, name);
+    } catch (e) { tell(e); }
+  }
+  const when = (iso: string | null) => {
+    if (!iso) return "";
+    const d = new Date(iso);
+    return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })
+      : d.toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" });
+  };
+  const shown = convs.filter((c) => title(c, me.id).toLowerCase().includes(search.trim().toLowerCase()));
+
   return <div className={"app" + (conv || panel ? " detail" : "")}>
+    <div className="rail">
+      <span className="avatar me" title={me.display_name}>{me.display_name[0]}</span>
+      <button className={panel === "" ? "on" : ""} onClick={() => { setPanel(""); setOpen(null); }} aria-label="Tin nhắn"><Icon name="chat" size={30} /><small>Tin nhắn</small></button>
+      <button className={panel === "new" ? "on" : ""} onClick={() => setPanel("new")} aria-label="Danh bạ"><Icon name="people" size={30} /><small>Danh bạ</small></button>
+      <button className={"last" + (panel === "settings" ? " on" : "")} onClick={() => { setPanel("settings"); setOpen(null); }} aria-label="Cài đặt"><Icon name="settings" size={30} /><small>Cài đặt</small></button>
+    </div>
     <aside>
-      <div className="bar"><img src={icon} alt="" /><div className="grow"><b>{family}</b><small>{live ? me.display_name : "Đang kết nối…"}</small></div>
-        <button onClick={() => setPanel("new")} aria-label="Trò chuyện mới">＋</button>
-        <button onClick={() => { setPanel("settings"); setOpen(null); }} aria-label="Cài đặt">⚙</button></div>
-      <nav>{convs.map((c) => <button key={c.id} className={c.id === open ? "row on" : "row"} onClick={() => { setOpen(c.id); setPanel(""); }}>
+      <div className="search"><div className="grow"><b>{family}</b><small>{live ? me.display_name : "Đang kết nối…"}</small></div>
+        <button className="head-btn" onClick={() => setPanel("new")} aria-label="Trò chuyện mới"><Icon name="plus" /></button>
+        <input type="search" placeholder="Tìm kiếm" value={search} onChange={(e) => setSearch(e.target.value)} /></div>
+      <nav>{shown.map((c) => <button key={c.id} className={c.id === open ? "row on" : "row"} onClick={() => { setOpen(c.id); setPanel(""); }}>
         <span className="avatar">{c.type === "DIRECT" ? title(c, me.id)[0] : "👪"}
           {c.type === "DIRECT" && c.members?.some((m) => m.id !== me.id && online.has(m.id)) && <i />}</span>
-        <span className="grow">{title(c, me.id)}</span>{c.unread > 0 && <em>{c.unread}</em>}</button>)}</nav>
+        <span className="grow"><span className="name">{title(c, me.id)}</span><span className="preview">{c.preview ?? "Chưa có tin nhắn"}</span></span>
+        <span className="meta"><time>{when(c.last_at)}</time>{c.unread > 0 && <em>{c.unread}</em>}</span></button>)}</nav>
     </aside>
     <section className="main">
       {panel === "settings" ? <Settings me={me} tick={tick} back={() => setPanel("")} onLogout={logout} />
       : panel === "new" ? <NewChat people={people.filter((p) => p.id !== me.id)} start={start} back={() => setPanel("")} />
-      : conv ? <Chat key={conv.id} me={me} conv={conv} tick={tick} online={online} back={() => setOpen(null)} call={call.start}
+      : conv ? <Chat key={conv.id} me={me} conv={conv} tick={tick} online={online} back={() => setOpen(null)} call={(peer, video, name) => void callPerson(peer, video, name)}
           typing={typing?.conv === conv.id ? typing.name : ""}
           onTyping={() => void channel.current?.send({ type: "broadcast", event: "typing", payload: { conv: conv.id, name: me.display_name } })} />
       : <p className="empty">Chọn một cuộc trò chuyện</p>}

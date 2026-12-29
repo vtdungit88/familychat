@@ -59,7 +59,7 @@ function App() {
   if (!status || me === undefined) return null;
   if (me && !code) return <Home me={me} family={status.familyName!} onLogout={() => location.reload()} />;
 
-  return <main className="shell">
+  return <main className="shell login">
     <header><img src={icon} alt="" /><div><h1>{status.familyName ?? "FamilyChat"}</h1><p>Không gian riêng của gia đình</p></div></header>
     <section className="card">
       {code ? <>
