@@ -1,1 +1,31 @@
-# familychat
+# FamilyChat (GitHub Pages + Supabase)
+
+Ứng dụng chat riêng của gia đình. Giao diện phát hành bằng GitHub Pages; tài khoản, dữ liệu, tệp nằm ở dự án Supabase
+riêng `familychat` (zfeltssmgfqdctuskwgj, Singapore). Không dùng chung với dự án nào khác.
+
+## Phát hành
+1. Đẩy mã lên nhánh `main` của repo (repo phải public nếu dùng GitHub Pages miễn phí).
+2. Settings → Pages → Source: **GitHub Actions**. Workflow `pages.yml` tự build và phát hành.
+3. Tên miền riêng (ví dụ `chat.vnptluongson.cloud`): thêm bản ghi CNAME trỏ về `<tài-khoản>.github.io`, rồi điền vào Settings → Pages → Custom domain.
+
+## Cài đặt lần đầu
+Mở trang, nhập mã cài đặt (chỉ dùng được một lần), tạo chủ gia đình, chép lại mã gia đình.
+Nên tắt Authentication → Sign In / Providers → "Allow new users to sign up" trên Supabase
+(ứng dụng tạo tài khoản qua Edge Function nên không bị ảnh hưởng).
+
+## Giới hạn
+- Chưa có mã hoá đầu cuối; người quản dự án Supabase đọc được dữ liệu.
+- Gọi điện chỉ dùng STUN: có thể không nối được qua 4G. Thêm TURN bằng biến build `VITE_ICE_SERVERS` (JSON).
+  Giá trị đó nằm công khai trong trang web, nên dùng thông tin TURN ngắn hạn hoặc chuyển sang cấp qua Edge Function.
+- Chưa có thông báo đẩy: chỉ nhận cuộc gọi khi đang mở ứng dụng.
+- Gói miễn phí: 500 MB dữ liệu, 1 GB tệp (ứng dụng chặn ở 900 MB), tệp tối đa 50 MB; dự án có thể bị tạm dừng nếu lâu không dùng;
+  không có sao lưu tự động.
+- Chủ gia đình quên mật khẩu: đặt lại trong Supabase Dashboard → Authentication → Users.
+
+## Phát triển
+`npm ci && npm run dev` · `npm run typecheck` · `npm run build`
+Schema: `supabase/migrations/` (đã áp dụng). Hàm: `supabase/functions/` (đã triển khai).
+
+## Đã kiểm tra / chưa kiểm tra
+Đã: phân quyền RLS; đăng ký, duyệt, nhắn tin, tải tệp, đặt lại mật khẩu, từ chối, xoá tệp hết hạn qua API thật.
+Chưa: giao diện này trên trình duyệt với Supabase thật, realtime, gọi điện, thiết bị di động.
