@@ -39,9 +39,12 @@ function createWindow() {
   void win.loadURL(APP_URL);
 }
 
-if (!app.requestSingleInstanceLock()) app.quit();
+if (process.argv.includes("--report-uninstall")) {
+  app.whenReady().then(agent.reportUninstall).finally(() => app.exit(0));
+} else if (!app.requestSingleInstanceLock()) app.quit();
 else {
-  app.on("second-instance", show);
+  // tác vụ canh gác mở lại mỗi phút với --hidden: đang chạy rồi thì không bật cửa sổ lên
+  app.on("second-instance", (_e, argv) => { if (!argv.includes("--hidden")) show(); });
   app.on("before-quit", () => { quitting = true; });
   app.whenReady().then(() => {
     // chỉ trang FamilyChat được dùng micro, camera, thông báo
@@ -58,8 +61,12 @@ else {
       { label: "Mở FamilyChat", click: show },
       { label: "Máy này đang được gia đình quản lý", enabled: false },
       { label: "Xem đang ghi lại những gì", click: agent.explain },
+      { type: "separator" },
+      agent.guarded() ? { label: "Tắt chống gỡ (cần mật khẩu quản trị)", click: () => agent.protect("off") }
+        : { label: "Bật chống gỡ (cần mật khẩu quản trị)", click: () => agent.protect("on") },
     ] : [
       { label: "Mở FamilyChat", click: show },
+      ...(agent.guarded() ? [{ label: "Tắt chống gỡ (cần mật khẩu quản trị)", click: () => agent.protect("off") }] : []),
       { label: "Tự chạy khi bật máy", type: "checkbox", checked: autoStart(), click: (item) => { setAutoStart(item.checked); tray.setContextMenu(menu()); } },
       { type: "separator" },
       { label: "Thoát", click: () => app.quit() },
@@ -69,6 +76,7 @@ else {
       tray.setContextMenu(menu());
     };
     agent.start(trusted, refresh);
+    win.on("session-end", () => agent.sessionEnd());
     refresh();
     tray.on("click", show);
     win.on("page-title-updated", (_e, title) => tray.setToolTip(agent.managed() ? `${title} · đang được quản lý` : title));

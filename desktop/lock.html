@@ -4,16 +4,15 @@
 <style>
 body{margin:0;height:100vh;display:grid;place-items:center;background:#0a2a66;color:#fff;font:18px "Segoe UI",sans-serif;text-align:center;user-select:none}
 h1{font-size:40px;margin:8px}p{opacity:.85}input,button{font:inherit;border:0;border-radius:10px;padding:12px 16px;margin:6px}
-button{background:#fff;color:#0a2a66;font-weight:600;cursor:pointer}.quiet{background:none;color:#cfe0ff}#err{color:#ffd24d;min-height:24px}
+button{background:#fff;color:#0a2a66;font-weight:600;cursor:pointer}#err{color:#ffd24d;min-height:24px}
 </style></head><body><div>
 <div style="font-size:72px">🔒</div><h1>Máy đang khoá</h1><p id="reason"></p>
 <p>Nhắn hoặc gọi cho bố mẹ bằng điện thoại để được mở khoá.</p>
 <form id="form"><input id="pin" type="password" inputmode="numeric" maxlength="10" placeholder="Mã mở khoá của bố mẹ"><button>Mở 30 phút</button></form>
-<div id="err"></div><button class="quiet" id="off">⏻ Tắt máy</button>
+<div id="err"></div>
 </div><script>
 const el = (id) => document.getElementById(id);
 lock.reason().then((t) => (el("reason").textContent = t));
 lock.onReason((t) => (el("reason").textContent = t));
 el("form").onsubmit = async (e) => { e.preventDefault(); el("err").textContent = await lock.pin(el("pin").value); el("pin").value = ""; };
-el("off").onclick = () => confirm("Tắt máy tính?") && lock.off();
 </script></body></html>

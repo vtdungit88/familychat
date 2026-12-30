@@ -11,20 +11,49 @@ const KEY = "sb_publishable_pk03_5fcJdqtcmA2Fu6lpQ_ZuTkk-8j"; // khoá công kha
 const win32 = process.platform === "win32";
 let cfg = null, current = "", monitor = null, locks = [], reason = "", done = [], quitting = false;
 let lastTick = Date.now(), warned = "", consentAt = 0, onChange = () => {};
+let alerts = [], guarded = false, offline = false;
 
 const file = () => path.join(app.getPath("userData"), "device.json");
-const save = () => { if (cfg) fs.writeFileSync(file(), JSON.stringify(cfg)); };
+// ghi ra tệp tạm rồi đổi tên, để tắt máy giữa chừng không làm mất cấu hình quản lý
+const save = () => { if (cfg) { fs.writeFileSync(file() + ".tmp", JSON.stringify(cfg)); fs.renameSync(file() + ".tmp", file()); } };
 const dayOf = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const today = () => dayOf(new Date());
 const hhmm = () => new Date().toTimeString().slice(0, 5);
 const notify = (body) => { if (Notification.isSupported()) new Notification({ title: "FamilyChat", body }).show(); };
+
+/** Bảng cảnh báo lớn, chữ to, có âm thanh, nằm trên mọi cửa sổ kể cả màn hình khoá */
+function alarm(title, text) {
+  const { width, height } = screen.getPrimaryDisplay().workAreaSize;
+  const w = new BrowserWindow({
+    width: Math.min(960, width), height: Math.min(600, height), center: true, frame: false, alwaysOnTop: true,
+    resizable: false, minimizable: false, skipTaskbar: true, backgroundColor: "#c81e1e",
+  });
+  w.setAlwaysOnTop(true, "screen-saver");
+  alerts.push(w);
+  w.on("closed", () => { alerts = alerts.filter((x) => x !== w); });
+  void w.loadFile(path.join(__dirname, "alert.html"), { query: { title, text } });
+  w.focus();
+  console.log("ALARM", title, text);
+}
 const total = () => Object.values(cfg.usage[today()] || {}).reduce((a, b) => a + b, 0);
 
-function shutdown(seconds, note) {
-  if (!win32) return console.log("SHUTDOWN", seconds);
-  execFile("shutdown", ["/a"], () => execFile("shutdown", ["/s", "/t", String(seconds), "/c", note]));
+function power(flag, seconds, note) {
+  if (!win32) return console.log(flag === "/r" ? "RESTART" : "SHUTDOWN", seconds);
+  execFile("shutdown", ["/a"], () => execFile("shutdown", [flag, "/t", String(seconds), "/c", note]));
 }
 const cancelShutdown = () => (win32 ? execFile("shutdown", ["/a"], () => {}) : console.log("CANCEL"));
+
+const checkGuard = () => { if (win32) execFile("schtasks", ["/query", "/tn", "FamilyChatGuard"], { windowsHide: true }, (e) => { if (guarded === !!e) { guarded = !e; onChange(); } }); };
+/** Bật/tắt chống gỡ: Windows sẽ hỏi mật khẩu quản trị, nên chỉ cha mẹ làm được */
+function protect(action) {
+  if (!win32) return console.log("PROTECT", action);
+  const script = path.join(app.getPath("userData"), "protect.ps1");
+  fs.writeFileSync(script, fs.readFileSync(path.join(__dirname, "protect.ps1")));
+  const q = (s) => `"${s}"`;
+  const args = `-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ${q(script)} -Action ${action} -Exe ${q(process.execPath)} -User ${q(process.env.USERDOMAIN + "\\" + process.env.USERNAME)}`;
+  execFile("powershell.exe", ["-NoProfile", "-Command", `Start-Process powershell.exe -Verb RunAs -ArgumentList '${args.replace(/'/g, "''")}'`], { windowsHide: true },
+    (e) => { if (e) alarm("Chống gỡ", "Chưa đổi được: cần mật khẩu quản trị Windows."); setTimeout(checkGuard, 8000); });
+}
 
 /** Lý do phải khoá lúc này, rỗng nghĩa là được dùng */
 function why() {
@@ -67,10 +96,16 @@ function setLocked(text) {
   }
   for (const w of locks) {
     if (changed) w.webContents.send("reason", reason);
-    if (w.isMinimized()) w.restore();
-    w.moveTop();
   }
-  if (!locks.some((w) => w.isFocused())) locks[0].focus();
+  hold();
+}
+/** Giữ màn hình khoá ở trên cùng, bảng cảnh báo nằm trên màn hình khoá */
+function hold() {
+  if (!reason) return;
+  for (const w of locks) if (!w.isDestroyed()) { if (w.isMinimized()) w.restore(); w.moveTop(); }
+  const top = alerts.at(-1);
+  if (top && !top.isDestroyed()) { top.moveTop(); if (!top.isFocused()) top.focus(); }
+  else if (locks[0] && !locks[0].isDestroyed() && !locks.some((w) => !w.isDestroyed() && w.isFocused())) locks[0].focus();
 }
 
 function tick() {
@@ -88,24 +123,24 @@ function tick() {
   if (p.off_at && cfg.offDay !== today() && !((cfg.grantUntil || 0) > now)) {
     const [h, m] = p.off_at.split(":").map(Number), d = new Date();
     const late = d.getHours() * 60 + d.getMinutes() - (h * 60 + m);
-    if (late >= 0 && late < 10) { cfg.offDay = today(); save(); shutdown(300, "Đến giờ tắt máy. Hãy lưu bài trong 5 phút."); notify("Đến giờ tắt máy, còn 5 phút."); }
+    if (late >= 0 && late < 10) { cfg.offDay = today(); save(); power("/s", 300, "Đến giờ tắt máy."); alarm("Đến giờ tắt máy", "Máy sẽ tắt sau 5 phút. Hãy lưu bài ngay."); }
   }
   const left = p.daily_limit ? p.daily_limit * 60 - total() : Infinity;
-  if (left > 0 && left <= 300 && warned !== today()) { warned = today(); notify("Còn khoảng 5 phút sử dụng máy hôm nay."); }
+  if (left > 0 && left <= 300 && warned !== today()) { warned = today(); alarm("Sắp hết giờ", "Còn khoảng 5 phút sử dụng máy hôm nay. Hãy lưu bài."); }
   setLocked(why());
 }
 
-async function sync() {
+async function sync(state) {
   if (!cfg) return;
   try {
     const usage = Object.entries(cfg.usage).flatMap(([day, apps]) => Object.entries(apps).map(([a, seconds]) => ({ day, app: a, seconds })));
     const sent = done;
     const r = await fetch(`${API}/rest/v1/rpc/device_sync`, {
       method: "POST", headers: { apikey: KEY, "content-type": "application/json" }, signal: AbortSignal.timeout(8000),
-      body: JSON.stringify({ device: cfg.id, secret: cfg.secret, state: reason ? "locked" : "active",
+      body: JSON.stringify({ device: cfg.id, secret: cfg.secret, state: state || (offline ? "off" : (reason ? "locked" : "active") + (guarded ? "+p" : "")),
         usage: usage.sort((a, b) => b.seconds - a.seconds).slice(0, 200), done: sent }),
     });
-    if (!r.ok || !cfg) return;
+    if (!r.ok || !cfg || state) return;
     const s = await r.json();
     if (s.removed) return remove();
     done = done.filter((i) => !sent.includes(i));
@@ -117,12 +152,12 @@ async function sync() {
     for (const c of commands || []) {
       if (done.includes(c.id)) continue;
       done.push(c.id);
-      if (c.kind === "shutdown") {
-        const seconds = Math.max(30, Number(c.arg) * 60);
-        shutdown(seconds, "Bố mẹ đã hẹn giờ tắt máy. Hãy lưu bài.");
-        notify(`Máy sẽ tắt sau ${seconds < 60 ? "30 giây" : c.arg + " phút"}.`);
-      } else if (c.kind === "cancel") { cancelShutdown(); notify("Đã huỷ hẹn giờ tắt máy."); }
-      else if (c.kind === "message") void dialog.showMessageBox({ type: "info", title: "Lời nhắn từ gia đình", message: String(c.arg), buttons: ["Đã đọc"] });
+      if (c.kind === "shutdown" || c.kind === "restart") {
+        const restart = c.kind === "restart", seconds = Math.max(30, Number(c.arg) * 60);
+        power(restart ? "/r" : "/s", seconds, "Bố mẹ đã hẹn giờ. Hãy lưu bài.");
+        alarm(restart ? "Sắp khởi động lại" : "Sắp tắt máy", `Máy sẽ ${restart ? "khởi động lại" : "tắt"} sau ${Number(c.arg) ? c.arg + " phút" : "30 giây"}. Hãy lưu bài.`);
+      } else if (c.kind === "cancel") { cancelShutdown(); alarm("Đã huỷ", "Bố mẹ đã huỷ hẹn giờ tắt máy."); }
+      else if (c.kind === "message") alarm("Lời nhắn từ gia đình", String(c.arg));
     }
     save(); tick();
   } catch { /* mất mạng: giữ quy định đã nhận lần cuối */ }
@@ -152,6 +187,13 @@ function remove() {
 }
 
 exports.managed = () => !!cfg;
+exports.guarded = () => guarded;
+exports.protect = protect;
+/** Chạy khi đang gỡ cài đặt: báo cho cha mẹ rồi thoát */
+exports.reportUninstall = async () => {
+  try { cfg = JSON.parse(fs.readFileSync(file(), "utf8")); } catch { return; }
+  await sync("uninstall");
+};
 exports.explain = () => void dialog.showMessageBox({ type: "info", title: "Máy đang được gia đình quản lý", buttons: ["Đóng"],
   message: "Quản trị viên gia đình xem được: tên ứng dụng bạn dùng và thời lượng, máy đang bật hay tắt.\nHọ có thể: khoá máy, hẹn giờ tắt máy, gửi lời nhắn.\nKhông ghi: màn hình, phím gõ, nội dung, trang web đã xem.\nBạn xem được cùng số liệu đó ở mục Máy tính trong FamilyChat." });
 
@@ -159,6 +201,11 @@ exports.start = (trusted, changed) => {
   onChange = changed;
   try { cfg = JSON.parse(fs.readFileSync(file(), "utf8")); } catch { cfg = null; }
   app.on("before-quit", () => { quitting = true; save(); monitor?.kill(); });
+  // báo trước khi máy ngủ hoặc tắt để không bị coi là mất kết nối bất thường
+  const goingOff = () => { offline = true; save(); void sync("off"); };
+  powerMonitor.on("suspend", goingOff);
+  powerMonitor.on("resume", () => { offline = false; lastTick = Date.now(); void sync(); });
+  exports.sessionEnd = goingOff;
   // hỏi ý người đang ngồi trước máy rồi mới được đưa vào quản lý
   ipcMain.handle("device:consent", async (e) => {
     if (!trusted(e) || cfg) return false;
@@ -188,9 +235,12 @@ exports.start = (trusted, changed) => {
     cfg.pinUntil = Date.now() + 30 * 60000; save(); tick();
     return "";
   });
-  ipcMain.on("lock:off", (e) => { if (fromLock(e)) shutdown(5, "Tắt máy"); });
+  ipcMain.handle("device:protect", (e) => { if (trusted(e)) protect("on"); });
   startMonitor();
+  checkGuard();
   setInterval(tick, 3000);
-  setInterval(sync, 10000);
+  setInterval(hold, 500);
+  setInterval(() => void sync(), 10000);
+  setInterval(checkGuard, 60000);
   tick(); void sync();
 };

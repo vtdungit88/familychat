@@ -43,6 +43,9 @@ Bấm X thì thu xuống khay hệ thống và vẫn nhận tin, cuộc gọi; t
 1. Cài FamilyChat cho Windows trên máy cần quản lý, đăng nhập tài khoản người dùng máy, mở **Máy tính** → **Đưa máy này vào quản lý**.
 2. Quản trị viên vào mục **Máy tính** trên điện thoại: khoá/mở, hẹn tắt, đặt giờ dùng, xem thời gian theo ứng dụng.
 - Máy được quản lý hiện rõ trạng thái ở khay hệ thống; chỉ ghi tên ứng dụng và thời lượng.
+- Cha mẹ cùng xem: chủ gia đình vào Cài đặt → Thành viên → **Cấp quản trị**.
+- Chống gỡ: trên máy của con, bấm chuột phải biểu tượng khay → **Bật chống gỡ**, nhập mật khẩu quản trị Windows. Chỉ hiệu quả khi con dùng tài khoản Windows thường. Trước khi cập nhật hay gỡ ứng dụng, chọn **Tắt chống gỡ**.
+- Cha mẹ nhận thông báo khi ứng dụng bị gỡ, chống gỡ bị tắt, hoặc máy mất kết nối quá 3 phút không rõ lý do. Giữ nút nguồn hay rút điện thì không chặn được.
 - Không bật được máy từ xa. Người có quyền quản trị Windows, hoặc biết dùng Task Manager, có thể tắt ứng dụng hay gỡ cài đặt: nên cho con dùng tài khoản Windows thường và theo dõi trạng thái ngoại tuyến.
 
 ## Đã kiểm tra / chưa kiểm tra

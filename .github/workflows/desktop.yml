@@ -20,6 +20,15 @@ jobs:
           node-version: 22
       - name: Thử bộ ghi ứng dụng
         run: powershell -NoProfile -ExecutionPolicy Bypass -File monitor.ps1 -Once
+      - name: Thử bật và tắt chống gỡ
+        run: |
+          mkdir -p "$RUNNER_TEMP/fc" && cp "$(cygpath -u "$SYSTEMROOT")/System32/where.exe" "$RUNNER_TEMP/fc/FamilyChat.exe"
+          exe="$(cygpath -w "$RUNNER_TEMP/fc/FamilyChat.exe")"
+          user="$USERDOMAIN\\$USERNAME"
+          powershell -NoProfile -ExecutionPolicy Bypass -File protect.ps1 -Action on -Exe "$exe" -User "$user" -Quiet
+          schtasks //query //tn FamilyChatGuard
+          powershell -NoProfile -ExecutionPolicy Bypass -File protect.ps1 -Action off -Exe "$exe" -User "$user" -Quiet
+          if schtasks //query //tn FamilyChatGuard; then exit 1; fi
       - run: npm install
       - run: npm run dist
       - name: Đăng bản cài

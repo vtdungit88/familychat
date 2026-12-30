@@ -4,4 +4,5 @@ contextBridge.exposeInMainWorld("familyDesktop", {
   consent: () => ipcRenderer.invoke("device:consent"),
   enroll: (credentials) => ipcRenderer.invoke("device:enroll", credentials),
   deviceId: () => ipcRenderer.invoke("device:id"),
+  protect: () => ipcRenderer.invoke("device:protect"),
 });

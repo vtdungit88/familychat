@@ -5,7 +5,7 @@ import { desktopDownload, isDesktopApp } from "./device";
 
 type Device = { id: string; name: string; owner: string; locked: boolean; grant_until: string | null; off_at: string | null; allow_from: string | null;
   allow_to: string | null; daily_limit: number | null; has_pin: boolean; state: string | null; online: boolean; last_seen: string | null;
-  usage: { day: string; app: string; seconds: number }[] };
+  usage: { day: string; app: string; seconds: number }[]; alerts: { body: string; created_at: string }[] };
 
 const desktop = () => (window as any).familyDesktop;
 const dur = (s: number) => s >= 3600 ? `${Math.floor(s / 3600)} giờ ${Math.floor(s % 3600 / 60)} phút` : `${Math.ceil(s / 60)} phút`;
@@ -35,6 +35,7 @@ export function Devices({ me, back }: { me: Me; back: () => void }) {
   return <div className="page"><div className="bar"><button onClick={back}>←</button><b>Máy tính</b></div><div className="scroll">
     {isDesktopApp && !desktop()?.consent && <p className="card">Bản cài trên máy này đã cũ. <a href={desktopDownload}>Tải bản mới</a> rồi cài đè để dùng chức năng quản lý.</p>}
     {isDesktopApp && desktop()?.consent && !here && list && <button className="primary" onClick={enroll}>💻 Đưa máy này vào quản lý</button>}
+    {isAdmin && me.role === "OWNER" && <small>Để người kia cùng xem và điều khiển: Cài đặt → Thành viên → “Cấp quản trị”.</small>}
     {list && !list.length && <div className="card"><b>Chưa có máy nào được quản lý</b>
       <p>Trên máy tính cần quản lý: cài <a href={desktopDownload}>FamilyChat cho Windows</a>, đăng nhập tài khoản của người dùng máy, mở mục <b>Máy tính</b> và bấm “Đưa máy này vào quản lý”.</p></div>}
     {list?.map((d) => <Card key={d.id} d={d} admin={isAdmin} here={d.id === here} reload={load} />)}
@@ -70,11 +71,14 @@ function Card({ d, admin, here, reload }: { d: Device; admin: boolean; here: boo
 
   return <div className="card device">
     <div className="item"><div className="grow"><b>{d.online ? "🟢" : "⚪"} {d.name}</b>
-      <small>{d.owner}{here ? " · máy này" : ""} · {d.online ? (d.state === "locked" ? "đang khoá" : "đang dùng")
+      <small>{d.owner}{here ? " · máy này" : ""} · {d.online ? (d.state?.startsWith("locked") ? "đang khoá" : "đang dùng")
         : d.last_seen ? `ngoại tuyến từ ${new Date(d.last_seen).toLocaleString("vi-VN")}` : "chưa kết nối"}</small></div></div>
     <small>{[d.locked && "Đang đặt khoá", granted && `Được dùng đến ${granted.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}`,
       d.allow_from && `Cho dùng ${d.allow_from}–${d.allow_to}`, d.daily_limit && `Tối đa ${dur(d.daily_limit * 60)}/ngày`, d.off_at && `Tự tắt lúc ${d.off_at}`]
       .filter(Boolean).join(" · ") || "Chưa đặt lịch"}</small>
+    <small>{d.state?.endsWith("+p") ? "🛡️ Đã bật chống gỡ" : "⚠️ Chưa bật chống gỡ"}</small>
+    {here && desktop()?.protect && !d.state?.endsWith("+p") && <button onClick={() => void desktop().protect()}>🛡️ Bật chống gỡ (cần mật khẩu quản trị Windows)</button>}
+    {d.alerts?.map((a) => <p className="error" key={a.created_at}>⚠️ {new Date(a.created_at).toLocaleString("vi-VN")}: {a.body}</p>)}
     {admin && <div className="actions">
       {d.locked ? <button className="primary" onClick={() => void control("unlock", "0", "Đã bỏ khoá")}>🔓 Bỏ khoá</button>
         : <button onClick={() => void control("lock", undefined, "Đã gửi lệnh khoá")}>🔒 Khoá ngay</button>}
@@ -82,6 +86,8 @@ function Card({ d, admin, here, reload }: { d: Device; admin: boolean; here: boo
       <button onClick={() => void control("unlock", "60", "Mở thêm 1 giờ")}>+1 giờ</button>
       <button onClick={() => void ask("Tắt máy sau bao nhiêu phút? (0 là tắt ngay)", "5").then((v) => {
         if (v !== null && /^\d+$/.test(v.trim())) void control("shutdown", v.trim(), "Đã gửi lệnh tắt máy"); })}>⏻ Tắt máy</button>
+      <button onClick={() => void ask("Khởi động lại sau bao nhiêu phút? (0 là ngay)", "1").then((v) => {
+        if (v !== null && /^\d+$/.test(v.trim())) void control("restart", v.trim(), "Đã gửi lệnh khởi động lại"); })}>🔄 Khởi động lại</button>
       <button onClick={() => void control("cancel", undefined, "Đã gửi lệnh huỷ tắt")}>Huỷ tắt</button>
       <button onClick={() => void ask("Lời nhắn hiện lên màn hình").then((v) => { if (v?.trim()) void control("message", v.trim()); })}>💬 Nhắn</button>
       <button onClick={() => setEdit(!edit)}>⏰ Lịch</button>

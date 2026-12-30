@@ -6,7 +6,7 @@ import { renameGroup, deleteGroup } from "./groups";
 
 const actions: Record<string, string> = { "family.create": "Tạo gia đình", approve: "Duyệt", suspend: "Khoá", ADMIN: "Cấp quyền quản trị", MEMBER: "Gỡ quyền quản trị",
   "member.reject": "Từ chối", "member.reset_password": "Đặt lại mật khẩu", "invite.rotate": "Đổi mã gia đình", "invite.revoke": "Thu hồi mã", "group.rename": "Đổi tên nhóm", "group.delete": "Xoá nhóm",
-  "device.add": "Thêm máy", "device.lock": "Khoá máy", "device.unlock": "Mở khoá máy", "device.shutdown": "Tắt máy", "device.cancel": "Huỷ tắt máy",
+  "device.add": "Thêm máy", "device.lock": "Khoá máy", "device.unlock": "Mở khoá máy", "device.shutdown": "Tắt máy", "device.restart": "Khởi động lại máy", "device.cancel": "Huỷ tắt máy",
   "device.message": "Nhắn đến máy", "device.rename": "Đổi tên máy", "device.remove": "Gỡ máy", "device.policy": "Đặt lịch máy" };
 const roles = { OWNER: "Chủ gia đình", ADMIN: "Quản trị", MEMBER: "Thành viên" } as const;
 const states = { PENDING: "Chờ duyệt", ACTIVE: "Hoạt động", SUSPENDED: "Đã khoá" } as const;

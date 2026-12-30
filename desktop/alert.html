@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<style>
+html,body{margin:0;height:100%;overflow:hidden}
+body{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;box-sizing:border-box;padding:28px;border:12px solid #ffc400;background:#c81e1e;color:#fff;font-family:"Segoe UI",sans-serif;text-align:center;user-select:none;animation:flash 1s steps(2,start) 6}
+@keyframes flash{to{border-color:#fff}}
+h1{font-size:44px;margin:0}#text{font-size:52px;font-weight:800;line-height:1.25;overflow:auto;max-height:52%;overflow-wrap:anywhere}
+button{font:700 34px "Segoe UI",sans-serif;border:0;border-radius:14px;background:#fff;color:#c81e1e;padding:14px 48px;cursor:pointer}
+</style></head><body>
+<h1 id="title"></h1><div id="text"></div><button id="ok">ĐÃ ĐỌC</button>
+<script>
+const q = new URLSearchParams(location.search);
+document.getElementById("title").textContent = "🔔 " + q.get("title");
+document.getElementById("text").textContent = q.get("text");
+const audio = new AudioContext();
+function ding() {
+  [0, 0.3, 0.6].forEach((at, i) => {
+    const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + at;
+    o.type = "square"; o.frequency.value = [880, 1175, 880][i];
+    g.gain.setValueAtTime(0.25, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+    o.connect(g).connect(audio.destination); o.start(t); o.stop(t + 0.28);
+  });
+}
+ding();
+let n = 0; const timer = setInterval(() => (++n < 20 ? ding() : clearInterval(timer)), 2500);
+document.getElementById("ok").onclick = () => window.close();
+</script></body></html>
