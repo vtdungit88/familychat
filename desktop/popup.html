@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<style>
+html,body{margin:0;height:100%;overflow:hidden}
+a{display:flex;flex-direction:column;justify-content:center;gap:6px;box-sizing:border-box;height:100%;padding:14px 20px;border-left:10px solid #0866ff;background:#fff;color:#0b1b3a;text-decoration:none;font-family:"Segoe UI",sans-serif;user-select:none;border-top:1px solid #c9d6ee}
+b{font-size:22px;color:#0866ff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}span{font-size:19px;overflow:hidden;max-height:52px;overflow-wrap:anywhere}
+</style></head><body><a href="open.html"><b id="t"></b><span id="x"></span></a>
+<script>
+const q = new URLSearchParams(location.search);
+document.getElementById("t").textContent = "💬 " + q.get("title");
+document.getElementById("x").textContent = q.get("body");
+const audio = new AudioContext();
+[[880, 0], [1175, 0.18]].forEach(([f, at]) => {
+  const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + at;
+  o.frequency.value = f; g.gain.setValueAtTime(0.3, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+  o.connect(g).connect(audio.destination); o.start(t); o.stop(t + 0.3);
+});
+</script></body></html>

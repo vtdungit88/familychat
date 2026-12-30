@@ -3,6 +3,8 @@ const { app, BrowserWindow, Tray, Menu, shell, ipcMain, session, Notification } 
 const path = require("path");
 const fs = require("fs");
 const agent = require("./agent");
+const notify = require("./notify");
+const updates = require("./update");
 
 const APP_URL = process.env.FAMILYCHAT_URL || "https://vtdungit88.github.io/familychat/";
 const ORIGIN = new URL(APP_URL).origin;
@@ -57,7 +59,11 @@ else {
     tray = new Tray(path.join(__dirname, "icon-32.png"));
     tray.setToolTip("FamilyChat");
     const trusted = (e) => e.sender === win.webContents && new URL(e.senderFrame.url).origin === ORIGIN;
+    const update = () => (!updates.ready() ? [] : agent.guarded()
+      ? [{ label: `Cập nhật ngay bản ${updates.ready()} (cần mật khẩu quản trị)`, click: updates.installProtected }]
+      : [{ label: `Sẽ tự cài bản ${updates.ready()} khi máy rảnh`, enabled: false }]);
     const menu = () => Menu.buildFromTemplate(agent.managed() ? [
+      ...update(),
       { label: "Mở FamilyChat", click: show },
       { label: "Máy này đang được gia đình quản lý", enabled: false },
       { label: "Xem đang ghi lại những gì", click: agent.explain },
@@ -66,6 +72,7 @@ else {
         : { label: "Bật chống gỡ (cần mật khẩu quản trị)", click: () => agent.protect("on") },
     ] : [
       { label: "Mở FamilyChat", click: show },
+      ...update(),
       ...(agent.guarded() ? [{ label: "Tắt chống gỡ (cần mật khẩu quản trị)", click: () => agent.protect("off") }] : []),
       { label: "Tự chạy khi bật máy", type: "checkbox", checked: autoStart(), click: (item) => { setAutoStart(item.checked); tray.setContextMenu(menu()); } },
       { type: "separator" },
@@ -78,6 +85,11 @@ else {
     agent.start(trusted, refresh);
     win.on("session-end", () => agent.sessionEnd());
     refresh();
+    updates.start(win, show, refresh);
+    ipcMain.on("notify", (e, n) => {
+      if (trusted(e)) notify(n?.title, n?.body, () => { show(); win.webContents.send("open-conv", Number(n?.conv)); });
+    });
+    ipcMain.handle("version", () => app.getVersion());
     tray.on("click", show);
     win.on("page-title-updated", (_e, title) => tray.setToolTip(agent.managed() ? `${title} · đang được quản lý` : title));
     ipcMain.on("show", (e) => { if (e.sender === win.webContents) show(); });

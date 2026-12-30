@@ -8,6 +8,7 @@ import { useCall } from "./Call";
 import { Icon } from "./Icon";
 import { Banners } from "./Banners";
 import { beep, disablePush, isDesktopApp, showWindow } from "./device";
+import { MsgMenu } from "./MsgMenu";
 
 export const title = (c: Conv, me: string) => c.type === "CLOUD" ? "My Cloud" : c.type === "DIRECT" ? c.members?.find((m) => m.id !== me)?.name ?? "Tài khoản đã khoá" : c.title!;
 
@@ -23,6 +24,9 @@ export function Home({ me, family, onLogout }: { me: Me; family: string; onLogou
   const [typing, setTyping] = useState<{ conv: number; name: string } | null>(null);
   const channel = useRef<RealtimeChannel | null>(null);
   const call = useCall(me, people);
+  const [profile, setProfile] = useState<{ id: string; name: string } | null>(null);
+  const showProfile = (id: string, name: string) => setProfile({ id, name });
+  useEffect(() => { (window as any).familyDesktop?.onOpen?.((id: number) => { if (id) { setOpen(id); setPanel(""); } }); }, []);
 
   const logout = useCallback(() => { void disablePush().catch(() => {}).then(() => sb.auth.signOut()).finally(onLogout); }, [onLogout]);
   const reload = useCallback(async () => {
@@ -41,18 +45,27 @@ export function Home({ me, family, onLogout }: { me: Me; family: string; onLogou
 
   useEffect(() => { void reload(); }, [tick, reload]);
   // số tin chưa đọc trên tiêu đề và biểu tượng ứng dụng, kèm âm báo
-  const unread = convs.reduce((n, c) => n + c.unread, 0), before = useRef<number | null>(null);
+  const unread = convs.reduce((n, c) => n + c.unread, 0), before = useRef<Map<number, number> | null>(null);
   useEffect(() => {
-    if (before.current !== null && unread > before.current) {
-      beep();
-      // bản cài trên máy tính không dùng được thông báo đẩy nên tự hiện thông báo
-      if (isDesktopApp && !document.hasFocus()) new Notification("FamilyChat", { body: "Bạn có tin nhắn mới" }).onclick = showWindow;
+    if (!convs.length) return;
+    const fresh = before.current ? convs.filter((c) => c.unread > (before.current!.get(c.id) ?? 0)) : [];
+    before.current = new Map(convs.map((c) => [c.id, c.unread]));
+    if (fresh.length) {
+      const c = fresh[0], desktop = (window as any).familyDesktop;
+      // bản cài trên máy tính không dùng được thông báo đẩy nên tự hiện bảng báo (kèm tiếng)
+      if (isDesktopApp && (!document.hasFocus() || c.id !== open) && desktop?.notify)
+        desktop.notify({ title: title(c, me.id), body: c.preview ?? "Tin nhắn mới", conv: c.id });
+      else {
+        beep();
+        if (isDesktopApp && !document.hasFocus()) new Notification("FamilyChat", { body: "Bạn có tin nhắn mới" }).onclick = showWindow;
+      }
     }
-    if (convs.length) before.current = unread;
+  }, [convs]);
+  useEffect(() => {
     document.title = unread ? `(${unread}) FamilyChat` : "FamilyChat";
     const n = navigator as any;
     void (unread ? n.setAppBadge?.(unread) : n.clearAppBadge?.())?.catch(() => {});
-  }, [unread, convs.length]);
+  }, [unread]);
   useEffect(() => {
     let timer = 0, typed = 0;
     const changed = () => { clearTimeout(timer); timer = window.setTimeout(() => setTick((n) => n + 1), 150); };
@@ -117,24 +130,30 @@ export function Home({ me, family, onLogout }: { me: Me; family: string; onLogou
     <section className="main">
       {panel === "settings" ? <Settings me={me} tick={tick} back={() => setPanel("")} onLogout={logout} />
       : panel === "devices" ? <Devices me={me} back={() => setPanel("")} />
-      : panel === "new" ? <NewChat people={people.filter((p) => p.id !== me.id)} start={start} back={() => setPanel("")} />
-      : conv ? <Chat key={conv.id} me={me} conv={conv} tick={tick} online={online} back={() => setOpen(null)} call={(peer, video, name) => void callPerson(peer, video, name)}
+      : panel === "new" ? <NewChat people={people.filter((p) => p.id !== me.id)} start={start} person={showProfile} back={() => setPanel("")} />
+      : conv ? <Chat key={conv.id} me={me} conv={conv} tick={tick} online={online} back={() => setOpen(null)} person={showProfile} call={(peer, video, name) => void callPerson(peer, video, name)}
           typing={typing?.conv === conv.id ? typing.name : ""}
           onTyping={() => void channel.current?.send({ type: "broadcast", event: "typing", payload: { conv: conv.id, name: me.display_name } })} />
       : <p className="empty">Chọn một cuộc trò chuyện</p>}
     </section>
     {call.view}
+    {profile && <MsgMenu heading={`${profile.name} · ${online.has(profile.id) ? "🟢 Đang hoạt động" : "Ngoại tuyến"} · ✓ Bạn bè (cùng gia đình)`} close={() => setProfile(null)} actions={[
+      { label: "💬 Nhắn riêng", run: () => void start({ kind: "DIRECT", member_ids: [profile.id] }) },
+      { label: "📞 Gọi thoại", run: () => void callPerson(profile.id, false, profile.name) },
+      { label: "🎥 Gọi video", run: () => void callPerson(profile.id, true, profile.name) },
+    ]} />}
   </div>;
 }
 
-function NewChat({ people, start, back }: { people: Person[]; start: (a: { kind: string; title?: string; member_ids: string[] }) => void; back: () => void }) {
+function NewChat({ people, start, back, person }: { person: (id: string, name: string) => void; people: Person[]; start: (a: { kind: string; title?: string; member_ids: string[] }) => void; back: () => void }) {
   const [ids, setIds] = useState<string[]>([]), [name, setName] = useState("");
   return <div className="page"><div className="bar"><button onClick={back}>←</button><b>Trò chuyện mới</b></div>
     <div className="scroll">
       {!people.length && <p>Chưa có thành viên khác. Gửi mã gia đình cho người thân nhé.</p>}
       {people.map((p) => <div className="item" key={p.id}>
         <label className="check"><input type="checkbox" checked={ids.includes(p.id)}
-          onChange={(e) => setIds(e.target.checked ? [...ids, p.id] : ids.filter((i) => i !== p.id))} />{p.display_name}</label>
+          onChange={(e) => setIds(e.target.checked ? [...ids, p.id] : ids.filter((i) => i !== p.id))} /></label>
+        <button className="peer grow" onClick={() => person(p.id, p.display_name)}>{p.display_name}</button>
         <button onClick={() => start({ kind: "DIRECT", member_ids: [p.id] })}>Nhắn riêng</button></div>)}
       {ids.length > 0 && <div className="item"><input placeholder="Tên nhóm" value={name} onChange={(e) => setName(e.target.value)} />
         <button disabled={!name.trim()} onClick={() => start({ kind: "GROUP", title: name, member_ids: ids })}>Tạo nhóm</button></div>}

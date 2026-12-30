@@ -14,7 +14,10 @@ const isSticker = (body: string) => body.length <= 16 && /^(\p{Extended_Pictogra
 const size = (n: number) => n < 1048576 ? `${Math.ceil(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`;
 const merge = (a: Msg[], b: Msg[]) => [...new Map([...a, ...b].map((m) => [m.id, m])).values()].sort((x, y) => x.id - y.id);
 
-export function Chat({ me, conv, tick, typing, onTyping, online, back, call }: { me: Me; conv: Conv; tick: number; typing: string;
+const colors = ["#0a58ca", "#b4235a", "#0f766e", "#9a3412", "#6d28d9", "#166534", "#a21caf", "#b91c1c"];
+const nameColor = (id: string) => colors[[...id].reduce((n, x) => n + x.charCodeAt(0), 0) % colors.length];
+
+export function Chat({ me, conv, tick, typing, onTyping, online, back, call, person }: { me: Me; conv: Conv; tick: number; typing: string; person: (id: string, name: string) => void;
   onTyping: () => void; online: Set<string>; back: () => void; call: (peer: string, video: boolean, name: string) => void }) {
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [text, setText] = useState("");
@@ -108,7 +111,7 @@ export function Chat({ me, conv, tick, typing, onTyping, online, back, call }: {
   return <div className="page">
     <div className="bar chat-head"><button className="back" onClick={back} aria-label="Quay lại"><Icon name="back" /></button>
       <span className="avatar">{cloud ? "☁️" : conv.type === "DIRECT" ? title(conv, me.id)[0] : "👪"}</span>
-      <div className="grow"><b>{title(conv, me.id)}</b><small>{cloud ? "Chỉ mình bạn thấy · tệp được giữ lâu dài" : typing ? `${typing} đang nhập…`
+      <div className="grow">{conv.type === "DIRECT" ? <button className="peer" onClick={() => conv.members?.filter((x) => x.id !== me.id).forEach((x) => person(x.id, x.name))}>{title(conv, me.id)}</button> : <b>{title(conv, me.id)}</b>}<small>{cloud ? "Chỉ mình bạn thấy · tệp được giữ lâu dài" : typing ? `${typing} đang nhập…`
         : conv.type === "DIRECT" ? (other && online.has(other.id) ? "Đang hoạt động" : "Không hoạt động") : `${conv.members?.length} thành viên`}</small></div>
       {!cloud && (["voice", "video"] as const).map((k) => <button key={k} className="head-btn" aria-label={k === "voice" ? "Gọi thoại" : "Gọi video"} title={k === "voice" ? "Gọi thoại" : "Gọi video"}
         onClick={() => conv.type === "DIRECT" && other ? call(other.id, k === "video", other.name) : setCallKind(callKind === k ? "" : k)}>
@@ -124,7 +127,8 @@ export function Chat({ me, conv, tick, typing, onTyping, online, back, call }: {
       {more && <button className="link" onClick={() => older().catch(tell)}>Xem tin cũ hơn</button>}
       {msgs.map((m) => m.system ? <p key={m.id} className="system">{m.body}</p> :
         <div key={m.id} className={m.sender_id === me.id ? "msg mine" : "msg"} onClick={open(m)} onContextMenu={open(m)}>
-          {m.sender_id !== me.id && conv.type !== "DIRECT" && <small>{m.sender?.display_name}</small>}
+          {m.sender_id !== me.id && conv.type !== "DIRECT" && <button className="sender" style={{ color: nameColor(m.sender_id) }}
+            onClick={() => person(m.sender_id, m.sender?.display_name ?? "Thành viên")}>{m.sender?.display_name}</button>}
           {m.deleted_at ? <i className="recalled">Tin nhắn đã thu hồi</i> : m.files[0] ? <Attachment f={m.files[0]} /> : <span className={isSticker(m.body ?? "") ? "sticker" : "text"}>{linkify(m.body ?? "")}</span>}
           <time>{new Date(m.created_at).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })}
             {m.edited_at && " · đã sửa"}{!cloud && m.id === mine && ` · ${status(m)}`}</time>

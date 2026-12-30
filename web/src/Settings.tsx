@@ -14,6 +14,8 @@ const states = { PENDING: "Chờ duyệt", ACTIVE: "Hoạt động", SUSPENDED: 
 export function Settings({ me, tick, back, onLogout }: { me: Me; tick: number; back: () => void; onLogout: () => void }) {
   const [data, setData] = useState<any>();
   const [groups, setGroups] = useState<{ id: number; type: string; title: string; members: number }[]>([]);
+  const [version, setVersion] = useState("");
+  useEffect(() => { void (window as any).familyDesktop?.version?.().then(setVersion); }, []);
   const [secret, setSecret] = useState<[string, string]>();
   const isAdmin = me.role !== "MEMBER";
   const load = () => {
@@ -44,7 +46,7 @@ export function Settings({ me, tick, back, onLogout }: { me: Me; tick: number; b
   }
 
   return <div className="page"><div className="bar"><button onClick={back}>←</button><b>Cài đặt</b></div><div className="scroll">
-    <p><b>{me.display_name}</b> (@{me.username}) · {roles[me.role]}</p>
+    <p><b>{me.display_name}</b> (@{me.username}) · {roles[me.role]}{version && ` · bản Windows ${version}`}</p>
     <div className="actions">
       {!installed() && <button onClick={() => void install()}>📲 Cài ứng dụng</button>}
       {!isDesktopApp && <button onClick={() => enablePush(true).then(() => alert("Đã bật thông báo trên thiết bị này")).catch(tell)}>🔔 Bật thông báo</button>}

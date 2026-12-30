@@ -188,6 +188,7 @@ function remove() {
 
 exports.managed = () => !!cfg;
 exports.guarded = () => guarded;
+exports.locked = () => !!reason;
 exports.protect = protect;
 /** Chạy khi đang gỡ cài đặt: báo cho cha mẹ rồi thoát */
 exports.reportUninstall = async () => {

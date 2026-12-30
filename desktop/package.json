@@ -7,10 +7,12 @@
   "private": true,
   "main": "main.js",
   "scripts": { "start": "electron .", "dist": "electron-builder --win --publish never" },
+  "dependencies": { "electron-updater": "6.8.11" },
   "devDependencies": { "electron": "45.8.3", "electron-builder": "26.18.0" },
   "build": {
     "appId": "vn.familychat.desktop",
-    "files": ["main.js", "preload.js", "agent.js", "lockpre.js", "lock.html", "monitor.ps1", "alert.html", "protect.ps1", "icon-32.png", "icon-192.png"],
+    "files": ["main.js", "preload.js", "agent.js", "lockpre.js", "lock.html", "monitor.ps1", "alert.html", "protect.ps1", "notify.js", "popup.html", "update.js", "icon-32.png", "icon-192.png"],
+    "publish": [{ "provider": "generic", "url": "https://github.com/vtdungit88/familychat/releases/download/desktop/" }],
     "win": { "target": "nsis", "icon": "build/icon.png" },
     "nsis": { "oneClick": true, "include": "installer.nsh", "artifactName": "FamilyChat-Setup.${ext}" }
   }

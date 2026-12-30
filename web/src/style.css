@@ -67,3 +67,5 @@ dialog.ask{border:0;border-radius:14px;width:min(360px,92vw);padding:18px}dialog
 .card.device{margin:12px 0;display:grid;gap:8px}.device .item{border:0;padding:0}.device small{color:var(--muted)}
 .device .actions button small{font-weight:400;color:inherit}.policy{display:grid;gap:8px}.policy input{width:100%}
 .use{display:grid;grid-template-columns:1fr auto;gap:2px 8px}.use span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.use i{grid-column:1/-1;height:7px;border-radius:4px;background:var(--blue)}
+.msg .sender{display:block;border:0;background:none;padding:0 0 2px;min-height:0;font-weight:700;font-size:.98rem;cursor:pointer}
+button.peer{border:0;background:none;padding:0;min-height:0;font:inherit;font-weight:700;color:inherit;text-align:left;cursor:pointer}

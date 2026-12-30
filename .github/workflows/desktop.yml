@@ -27,13 +27,19 @@ jobs:
           user="$USERDOMAIN\\$USERNAME"
           powershell -NoProfile -ExecutionPolicy Bypass -File protect.ps1 -Action on -Exe "$exe" -User "$user" -Quiet
           schtasks //query //tn FamilyChatGuard
+          powershell -NoProfile -ExecutionPolicy Bypass -File protect.ps1 -Action update -Exe "$exe" -User "$user" -Quiet &
+          sleep 15; touch -d '2030-01-01' "$RUNNER_TEMP/fc/FamilyChat.exe" && echo "touched"
+          wait
+          schtasks //query //tn FamilyChatGuard
           powershell -NoProfile -ExecutionPolicy Bypass -File protect.ps1 -Action off -Exe "$exe" -User "$user" -Quiet
           if schtasks //query //tn FamilyChatGuard; then exit 1; fi
       - run: npm install
+      - name: Đánh số phiên bản
+        run: npm version "1.3.$GITHUB_RUN_NUMBER" --no-git-tag-version
       - run: npm run dist
       - name: Đăng bản cài
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view desktop >/dev/null 2>&1 || gh release create desktop --title "FamilyChat cho Windows" --notes "Tải FamilyChat-Setup.exe rồi chạy để cài."
-          gh release upload desktop dist/FamilyChat-Setup.exe --clobber
+          gh release upload desktop dist/FamilyChat-Setup.exe dist/FamilyChat-Setup.exe.blockmap dist/latest.yml --clobber

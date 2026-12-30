@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { sb, rpc, account, email, icon, type Me } from "./api";
 import { Home } from "./Home";
 import { Banners } from "./Banners";
+import "./refresh";
 import "./style.css";
 
 type Field = [name: string, label: string, type?: string];

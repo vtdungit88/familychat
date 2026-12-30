@@ -48,6 +48,10 @@ Bấm X thì thu xuống khay hệ thống và vẫn nhận tin, cuộc gọi; t
 - Cha mẹ nhận thông báo khi ứng dụng bị gỡ, chống gỡ bị tắt, hoặc máy mất kết nối quá 3 phút không rõ lý do. Giữ nút nguồn hay rút điện thì không chặn được.
 - Không bật được máy từ xa. Người có quyền quản trị Windows, hoặc biết dùng Task Manager, có thể tắt ứng dụng hay gỡ cài đặt: nên cho con dùng tài khoản Windows thường và theo dõi trạng thái ngoại tuyến.
 
+## Tự cập nhật
+- Trang web: ứng dụng đang mở tự tải bản mới khi không có ai thao tác.
+- Bản Windows (từ 1.3): tự tải và cài khi máy rảnh. Máy đang bật chống gỡ thì cần cha mẹ chọn **Cập nhật ngay** ở khay và nhập mật khẩu quản trị.
+
 ## Đã kiểm tra / chưa kiểm tra
 Đã: phân quyền RLS; đăng ký, duyệt, nhắn tin, tải tệp, đặt lại mật khẩu, từ chối, xoá tệp hết hạn qua API thật.
 Chưa: giao diện này trên trình duyệt với Supabase thật, realtime, gọi điện, thiết bị di động.
