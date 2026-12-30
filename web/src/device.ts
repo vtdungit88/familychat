@@ -4,7 +4,11 @@ import { sb, rpc } from "./api";
 const ua = navigator.userAgent;
 export const isIOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 export const inAppBrowser = /Zalo|FBAN|FBAV|Instagram|Line\//i.test(ua);
-export const installed = () => matchMedia("(display-mode: standalone)").matches || (navigator as any).standalone === true;
+export const isDesktopApp = /Electron\//.test(ua);
+export const isWindows = /Windows/.test(ua);
+export const desktopDownload = "https://github.com/vtdungit88/familychat/releases/download/desktop/FamilyChat-Setup.exe";
+export const showWindow = () => (window as any).familyDesktop?.show();
+export const installed = () => isDesktopApp || matchMedia("(display-mode: standalone)").matches || (navigator as any).standalone === true;
 
 let prompt: any = null;
 const listeners = new Set<() => void>();
@@ -19,7 +23,7 @@ export async function install() {
     : "Mở menu ⋮ của trình duyệt Chrome hoặc Edge, chọn \"Cài đặt ứng dụng\" hoặc \"Thêm vào màn hình chính\".");
 }
 
-export const pushSupported = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+export const pushSupported = () => !isDesktopApp && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 
 const keyBytes = (s: string) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
 /** Đăng ký thiết bị này nhận thông báo. ask=true chỉ gọi từ một lần bấm nút */
@@ -46,7 +50,7 @@ export async function disablePush() {
   await sub.unsubscribe();
 }
 
-let audio: AudioContext | null = null;
+let audio: AudioContext | null = isDesktopApp ? new AudioContext() : null;
 // trình duyệt chỉ cho phát tiếng sau lần chạm đầu tiên
 addEventListener("pointerdown", () => { audio ??= new AudioContext(); void audio.resume(); });
 function tone(freq: number, at: number, length: number) {

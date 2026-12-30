@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { sb, rpc, account, email, tell, type Me } from "./api";
-import { enablePush, install, installed } from "./device";
+import { enablePush, install, installed, isDesktopApp, isWindows, desktopDownload } from "./device";
+import { ask } from "./ask";
 
 const actions: Record<string, string> = { "family.create": "Tạo gia đình", approve: "Duyệt", suspend: "Khoá", ADMIN: "Cấp quyền quản trị", MEMBER: "Gỡ quyền quản trị",
   "member.reject": "Từ chối", "member.reset_password": "Đặt lại mật khẩu", "invite.rotate": "Đổi mã gia đình", "invite.revoke": "Thu hồi mã" };
@@ -21,8 +22,8 @@ export function Settings({ me, tick, back, onLogout }: { me: Me; tick: number; b
   const invite = (active: boolean) => async () => { const code = await rpc("admin_invite", { active }); setSecret(code ? ["Mã gia đình mới", code] : undefined); };
 
   async function changePassword() {
-    const current = prompt("Mật khẩu hiện tại"); if (!current) return;
-    const next = prompt("Mật khẩu mới (từ 8 ký tự)"); if (!next) return;
+    const current = await ask("Mật khẩu hiện tại", "", "password"); if (!current) return;
+    const next = await ask("Mật khẩu mới (từ 8 ký tự)", "", "password"); if (!next) return;
     try {
       if (next.length < 8) throw new Error("Mật khẩu cần ít nhất 8 ký tự");
       const check = await sb.auth.signInWithPassword({ email: email(me.username), password: current });
@@ -38,7 +39,8 @@ export function Settings({ me, tick, back, onLogout }: { me: Me; tick: number; b
     <p><b>{me.display_name}</b> (@{me.username}) · {roles[me.role]}</p>
     <div className="actions">
       {!installed() && <button onClick={() => void install()}>📲 Cài ứng dụng</button>}
-      <button onClick={() => enablePush(true).then(() => alert("Đã bật thông báo trên thiết bị này")).catch(tell)}>🔔 Bật thông báo</button>
+      {!isDesktopApp && <button onClick={() => enablePush(true).then(() => alert("Đã bật thông báo trên thiết bị này")).catch(tell)}>🔔 Bật thông báo</button>}
+      {isWindows && !isDesktopApp && <button onClick={() => window.location.assign(desktopDownload)}>💻 Tải bản cho Windows (chạy ngầm)</button>}
       <button onClick={changePassword}>Đổi mật khẩu</button>
       <button onClick={onLogout}>Đăng xuất</button></div>
     {isAdmin && data && <>

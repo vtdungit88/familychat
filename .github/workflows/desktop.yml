@@ -1,0 +1,28 @@
+name: Build FamilyChat cho Windows
+on:
+  push:
+    branches: [main]
+    paths: ["desktop/**", ".github/workflows/desktop.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npm run dist
+      - name: Đăng bản cài
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view desktop >/dev/null 2>&1 || gh release create desktop --title "FamilyChat cho Windows" --notes "Tải FamilyChat-Setup.exe rồi chạy để cài."
+          gh release upload desktop dist/FamilyChat-Setup.exe --clobber

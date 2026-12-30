@@ -7,7 +7,7 @@ export const sb = createClient(
 
 export type Me = { id: string; username: string; display_name: string; role: "OWNER" | "ADMIN" | "MEMBER"; status: string };
 export type Person = { id: string; display_name: string };
-export type Conv = { id: number; type: "FAMILY" | "DIRECT" | "GROUP"; title: string | null; unread: number; last_id: number; preview: string | null; last_at: string | null;
+export type Conv = { id: number; type: "FAMILY" | "DIRECT" | "GROUP" | "CLOUD"; title: string | null; unread: number; last_id: number; preview: string | null; last_at: string | null;
   members: { id: string; name: string; read: number; delivered: number }[] | null };
 export type Msg = { id: number; conversation_id: number; sender_id: string; body: string | null; system: boolean; created_at: string;
   edited_at: string | null; deleted_at: string | null; sender: { display_name: string } | null;

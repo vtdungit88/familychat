@@ -3,6 +3,9 @@ import { sb, rpc, messages, newId, tell, type Conv, type Me, type Msg } from "./
 import { title } from "./Home";
 import { Composer } from "./Composer";
 import { Icon } from "./Icon";
+import { ask } from "./ask";
+import { MsgMenu, type Action } from "./MsgMenu";
+import { isDesktopApp } from "./device";
 
 // biến đường link thành liên kết bấm được
 const linkify = (text: string) => text.split(/(https?:\/\/[^\s]+)/g).map((p, i) => i % 2 ? <a key={i} href={p} target="_blank" rel="noreferrer noopener">{p}</a> : p);
@@ -17,6 +20,8 @@ export function Chat({ me, conv, tick, typing, onTyping, online, back, call }: {
   const [more, setMore] = useState(false);
   const [sending, setSending] = useState(false);
   const [callKind, setCallKind] = useState<"" | "voice" | "video">("");
+  const [menu, setMenu] = useState<Msg | null>(null);
+  const cloud = conv.type === "CLOUD";
   const box = useRef<HTMLDivElement>(null), stick = useRef(true), lastTyped = useRef(0), pendingId = useRef(newId());
 
   const load = () => messages(conv.id).then((r) => {
@@ -29,9 +34,9 @@ export function Chat({ me, conv, tick, typing, onTyping, online, back, call }: {
   const last = msgs.at(-1)?.id ?? 0;
   useLayoutEffect(() => { if (stick.current && box.current) box.current.scrollTop = box.current.scrollHeight; }, [last]);
   useEffect(() => {
-    const read = () => { if (last && document.visibilityState === "visible") void rpc("mark_receipt", { conv: conv.id, message_id: last, is_read: true }).catch(() => {}); };
-    read(); document.addEventListener("visibilitychange", read);
-    return () => document.removeEventListener("visibilitychange", read);
+    const read = () => { if (last && document.visibilityState === "visible" && (!isDesktopApp || document.hasFocus())) void rpc("mark_receipt", { conv: conv.id, message_id: last, is_read: true }).catch(() => {}); };
+    read(); document.addEventListener("visibilitychange", read); window.addEventListener("focus", read);
+    return () => { document.removeEventListener("visibilitychange", read); window.removeEventListener("focus", read); };
   }, [last]);
 
   async function send() {
@@ -68,6 +73,26 @@ export function Chat({ me, conv, tick, typing, onTyping, online, back, call }: {
     setMore(r.length === 30); setMsgs((m) => merge(r, m));
   }
   const act = (fn: string, args: object) => rpc(fn, args).then(load).catch(tell);
+  const hide = (id: number) => rpc("hide_message", { message_id: id }).then(() => { setMsgs((all) => all.filter((x) => x.id !== id)); return load(); }).catch(tell);
+  function actions(m: Msg): Action[] {
+    const own = m.sender_id === me.id, live = !m.deleted_at, f = m.files[0];
+    const list: Action[] = [];
+    if (live && m.body !== null) list.push({ label: "📋 Sao chép", run: () => void navigator.clipboard.writeText(m.body!).catch(tell) });
+    if (live && f) list.push({ label: "⬇️ Mở / tải tệp", run: () => void sb.storage.from("files").createSignedUrl(f.path, 600, { download: f.name })
+      .then((r) => r.data ? window.location.assign(r.data.signedUrl) : tell(new Error("Tệp đã hết hạn"))) });
+    if (live && own && m.body !== null) list.push({ label: "✏️ Chỉnh sửa", run: () => void ask("Sửa tin nhắn", m.body!).then((v) => { if (v?.trim()) void act("edit_message", { message_id: m.id, body: v }); }) });
+    if (live && own && !cloud) list.push({ label: "↩️ Thu hồi (với mọi người)", danger: true,
+      run: () => confirm("Thu hồi tin nhắn này? Mọi người sẽ không còn xem được.") && void act("delete_message", { message_id: m.id }) });
+    list.push(cloud ? { label: "🗑️ Xoá", danger: true, run: () => confirm("Xoá hẳn khỏi My Cloud?") &&
+        void (live ? rpc("delete_message", { message_id: m.id }) : Promise.resolve()).then(() => hide(m.id)).catch(tell) }
+      : { label: "🗑️ Xoá ở phía tôi", danger: true, run: () => confirm("Xoá tin này trên tài khoản của bạn? Người khác vẫn thấy.") && void hide(m.id) });
+    return list;
+  }
+  // chạm (hoặc bấm chuột phải, giữ lâu) vào tin nhắn để mở bảng thao tác
+  const open = (m: Msg) => (e: React.MouseEvent) => {
+    if ((e.target as Element).closest("a:not(.photo),video,audio,button") || window.getSelection()?.toString()) return;
+    e.preventDefault(); setMenu(m);
+  };
   const status = (m: Msg) => {
     const others = conv.members?.filter((x) => x.id !== me.id) ?? [];
     const read = others.filter((x) => x.read >= m.id);
@@ -79,10 +104,10 @@ export function Chat({ me, conv, tick, typing, onTyping, online, back, call }: {
 
   return <div className="page">
     <div className="bar chat-head"><button className="back" onClick={back} aria-label="Quay lại"><Icon name="back" /></button>
-      <span className="avatar">{conv.type === "DIRECT" ? title(conv, me.id)[0] : "👪"}</span>
-      <div className="grow"><b>{title(conv, me.id)}</b><small>{typing ? `${typing} đang nhập…`
+      <span className="avatar">{cloud ? "☁️" : conv.type === "DIRECT" ? title(conv, me.id)[0] : "👪"}</span>
+      <div className="grow"><b>{title(conv, me.id)}</b><small>{cloud ? "Chỉ mình bạn thấy · tệp được giữ lâu dài" : typing ? `${typing} đang nhập…`
         : conv.type === "DIRECT" ? (other && online.has(other.id) ? "Đang hoạt động" : "Không hoạt động") : `${conv.members?.length} thành viên`}</small></div>
-      {(["voice", "video"] as const).map((k) => <button key={k} className="head-btn" aria-label={k === "voice" ? "Gọi thoại" : "Gọi video"} title={k === "voice" ? "Gọi thoại" : "Gọi video"}
+      {!cloud && (["voice", "video"] as const).map((k) => <button key={k} className="head-btn" aria-label={k === "voice" ? "Gọi thoại" : "Gọi video"} title={k === "voice" ? "Gọi thoại" : "Gọi video"}
         onClick={() => conv.type === "DIRECT" && other ? call(other.id, k === "video", other.name) : setCallKind(callKind === k ? "" : k)}>
         <Icon name={k === "voice" ? "phone" : "video"} /></button>)}
       {conv.type === "GROUP" && <button onClick={() => confirm("Rời nhóm này?") && rpc("leave_group", { conv: conv.id }).then(back).catch(tell)}>Rời nhóm</button>}
@@ -94,16 +119,14 @@ export function Chat({ me, conv, tick, typing, onTyping, online, back, call }: {
     <div className="scroll msgs" ref={box} onScroll={(e) => { const b = e.currentTarget; stick.current = b.scrollHeight - b.scrollTop - b.clientHeight < 80; }}>
       {more && <button className="link" onClick={() => older().catch(tell)}>Xem tin cũ hơn</button>}
       {msgs.map((m) => m.system ? <p key={m.id} className="system">{m.body}</p> :
-        <div key={m.id} className={m.sender_id === me.id ? "msg mine" : "msg"}>
+        <div key={m.id} className={m.sender_id === me.id ? "msg mine" : "msg"} onClick={open(m)} onContextMenu={open(m)}>
           {m.sender_id !== me.id && conv.type !== "DIRECT" && <small>{m.sender?.display_name}</small>}
-          {m.deleted_at ? <i>Tin nhắn đã xoá</i> : m.files[0] ? <Attachment f={m.files[0]} /> : <span className={isSticker(m.body ?? "") ? "sticker" : "text"}>{linkify(m.body ?? "")}</span>}
+          {m.deleted_at ? <i className="recalled">Tin nhắn đã thu hồi</i> : m.files[0] ? <Attachment f={m.files[0]} /> : <span className={isSticker(m.body ?? "") ? "sticker" : "text"}>{linkify(m.body ?? "")}</span>}
           <time>{new Date(m.created_at).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })}
-            {m.edited_at && " · đã sửa"}{m.id === mine && ` · ${status(m)}`}</time>
-          {m.sender_id === me.id && !m.deleted_at && <span className="tools">
-            {m.body !== null && <button onClick={() => { const v = prompt("Sửa tin nhắn", m.body!); if (v?.trim()) void act("edit_message", { message_id: m.id, body: v }); }}>Sửa</button>}
-            <button onClick={() => confirm("Xoá tin nhắn này với mọi người?") && act("delete_message", { message_id: m.id })}>Xoá</button></span>}
+            {m.edited_at && " · đã sửa"}{!cloud && m.id === mine && ` · ${status(m)}`}</time>
         </div>)}
     </div>
+    {menu && <MsgMenu msg={menu} actions={actions(menu)} close={() => setMenu(null)} />}
     <Composer text={text} busy={sending} onSend={send} onQuick={quick} onFiles={upload}
       setText={(v) => { setText(v); pendingId.current = newId(); }}
       onTyping={() => { if (Date.now() - lastTyped.current > 2000) { lastTyped.current = Date.now(); onTyping(); } }} />
@@ -121,10 +144,10 @@ function Attachment({ f }: { f: Msg["files"][number] }) {
   }, [f.path, expired]);
   if (expired) return <i>Tệp "{f.name}" đã hết hạn</i>;
   return <span className="file">
-    {src && /^image\//.test(f.mime) ? <a href={src} target="_blank" rel="noreferrer"><img src={src} alt={f.name} /></a>
+    {src && /^image\//.test(f.mime) ? <a className="photo" href={src} target="_blank" rel="noreferrer"><img src={src} alt={f.name} /></a>
       : src && f.mime.startsWith("video/") ? <video src={src} controls playsInline preload="metadata" />
       : src && f.mime.startsWith("audio/") ? <audio src={src} controls /> : <span>📄 {f.name}</span>}
     <a href={save}>Tải về · {size(f.size)}</a>
-    <small>Máy chủ xoá ngày {new Date(f.expires_at).toLocaleDateString("vi-VN")}</small>
+    {new Date(f.expires_at).getFullYear() < 9000 && <small>Máy chủ xoá ngày {new Date(f.expires_at).toLocaleDateString("vi-VN")}</small>}
   </span>;
 }

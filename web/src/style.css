@@ -30,7 +30,7 @@ em{background:#e5352b;color:#fff;border-radius:20px;padding:1px 8px;font-style:n
 
 .msgs{display:flex;flex-direction:column;gap:10px;background:#e9edf3}.msg{align-self:flex-start;max-width:min(78%,560px);background:#fff;border-radius:12px;padding:10px 14px;box-shadow:0 1px 2px #0b2e6b1a}
 .msg.mine{align-self:flex-end;background:#d6e6ff}.text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45}.sticker{font-size:4rem;line-height:1.2;display:block}
-time{display:block;font-size:.72rem;color:var(--muted);margin-top:4px}.tools button{border:0;background:none;min-height:30px;padding:2px 10px 0 0;font-size:.75rem;color:#355a8f}
+time{display:block;font-size:.72rem;color:var(--muted);margin-top:4px}
 .system{text-align:center;color:var(--muted);font-size:.85rem;margin:4px}.file{display:grid;gap:4px;overflow-wrap:anywhere}.file img,.file video{max-height:300px;border-radius:8px}.file video,.file audio{max-width:100%}
 
 .composer{background:#fff;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
@@ -58,3 +58,9 @@ time{display:block;font-size:.72rem;color:var(--muted);margin-top:4px}.tools but
 }
 .banner{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 12px;background:#fff6d9;border-bottom:1px solid #f0dc9a;font-size:.9rem}
 .banner span{flex:1 1 100%}.banner button{min-height:38px;padding:6px 14px}.login .banner{border:0;border-radius:12px;margin-top:16px}
+.msg{cursor:pointer;-webkit-touch-callout:none}.recalled{color:var(--muted)}
+.sheet-back{position:fixed;inset:0;z-index:30;background:#0b1b3a66;display:grid;place-items:center}
+.sheet{display:grid;width:min(340px,92vw);background:#fff;border-radius:14px;overflow:hidden}.sheet small{padding:12px 16px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sheet button{border:0;border-top:1px solid var(--line);border-radius:0;background:#fff;min-height:50px;text-align:left;padding:0 18px;font-size:1rem}.sheet button.danger{color:#d92d20}
+@media(max-width:700px){.sheet-back{place-items:end stretch}.sheet{width:100%;border-radius:16px 16px 0 0;padding-bottom:env(safe-area-inset-bottom)}}
+dialog.ask{border:0;border-radius:14px;width:min(360px,92vw);padding:18px}dialog.ask::backdrop{background:#0b1b3a66}dialog.ask textarea,dialog.ask input{width:100%;margin:10px 0;font:inherit}

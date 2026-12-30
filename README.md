@@ -31,6 +31,14 @@ Schema: `supabase/migrations/` (đã áp dụng). Hàm: `supabase/functions/` (�
 - iPhone (Safari): (⋯ →) Chia sẻ → Thêm vào MH chính, mở từ biểu tượng, đăng nhập, bấm **Cho phép**.
 - Mở từ Zalo/Facebook thì chọn "Mở bằng trình duyệt" trước.
 
+## Bản cho Windows (chạy ngầm)
+Tải: https://github.com/vtdungit88/familychat/releases/download/desktop/FamilyChat-Setup.exe
+Bấm X thì thu xuống khay hệ thống và vẫn nhận tin, cuộc gọi; tự chạy khi bật máy (tắt được ở menu khay). Bản cài chưa ký số nên Windows có thể cảnh báo: bấm "More info" → "Run anyway".
+
+## My Cloud, thu hồi tin nhắn
+- My Cloud: chỉ chủ tài khoản đọc được trong ứng dụng, tệp không tự xoá, tối đa 200 MB mỗi người. Người quản dự án Supabase, hoặc quản trị viên đặt lại mật khẩu của bạn, vẫn có thể xem.
+- Chạm vào tin nhắn: sao chép, chỉnh sửa, thu hồi (với mọi người), xoá ở phía tôi.
+
 ## Đã kiểm tra / chưa kiểm tra
 Đã: phân quyền RLS; đăng ký, duyệt, nhắn tin, tải tệp, đặt lại mật khẩu, từ chối, xoá tệp hết hạn qua API thật.
 Chưa: giao diện này trên trình duyệt với Supabase thật, realtime, gọi điện, thiết bị di động.

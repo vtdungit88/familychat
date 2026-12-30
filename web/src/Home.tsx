@@ -6,9 +6,9 @@ import { Settings } from "./Settings";
 import { useCall } from "./Call";
 import { Icon } from "./Icon";
 import { Banners } from "./Banners";
-import { beep, disablePush } from "./device";
+import { beep, disablePush, isDesktopApp, showWindow } from "./device";
 
-export const title = (c: Conv, me: string) => c.type === "DIRECT" ? c.members?.find((m) => m.id !== me)?.name ?? "Tài khoản đã khoá" : c.title!;
+export const title = (c: Conv, me: string) => c.type === "CLOUD" ? "My Cloud" : c.type === "DIRECT" ? c.members?.find((m) => m.id !== me)?.name ?? "Tài khoản đã khoá" : c.title!;
 
 export function Home({ me, family, onLogout }: { me: Me; family: string; onLogout: () => void }) {
   const [convs, setConvs] = useState<Conv[]>([]);
@@ -28,8 +28,9 @@ export function Home({ me, family, onLogout }: { me: Me; family: string; onLogou
     try {
       const mine = await sb.from("profiles").select("status").eq("id", me.id).maybeSingle();
       if (mine.data && mine.data.status !== "ACTIVE") return logout();
-      const [c, p] = await Promise.all([rpc<Conv[]>("list_conversations"),
+      let [c, p] = await Promise.all([rpc<Conv[]>("list_conversations"),
         sb.from("profiles").select("id,display_name").eq("status", "ACTIVE").order("display_name")]);
+      if (!c.some((x) => x.type === "CLOUD")) { await rpc("my_cloud"); c = await rpc<Conv[]>("list_conversations"); }
       setConvs(c); setPeople((p.data ?? []) as Person[]);
       // đánh dấu "đã nhận"
       for (const x of c) if ((x.members?.find((m) => m.id === me.id)?.delivered ?? 0) < x.last_id)
@@ -41,7 +42,11 @@ export function Home({ me, family, onLogout }: { me: Me; family: string; onLogou
   // số tin chưa đọc trên tiêu đề và biểu tượng ứng dụng, kèm âm báo
   const unread = convs.reduce((n, c) => n + c.unread, 0), before = useRef<number | null>(null);
   useEffect(() => {
-    if (before.current !== null && unread > before.current) beep();
+    if (before.current !== null && unread > before.current) {
+      beep();
+      // bản cài trên máy tính không dùng được thông báo đẩy nên tự hiện thông báo
+      if (isDesktopApp && !document.hasFocus()) new Notification("FamilyChat", { body: "Bạn có tin nhắn mới" }).onclick = showWindow;
+    }
     if (convs.length) before.current = unread;
     document.title = unread ? `(${unread}) FamilyChat` : "FamilyChat";
     const n = navigator as any;
@@ -85,6 +90,7 @@ export function Home({ me, family, onLogout }: { me: Me; family: string; onLogou
     return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })
       : d.toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" });
   };
+  const cloudId = convs.find((c) => c.type === "CLOUD")?.id;
   const shown = convs.filter((c) => title(c, me.id).toLowerCase().includes(search.trim().toLowerCase()));
 
   return <div className={"app" + (conv || panel ? " detail" : "")}>
@@ -92,6 +98,7 @@ export function Home({ me, family, onLogout }: { me: Me; family: string; onLogou
       <span className="avatar me" title={me.display_name}>{me.display_name[0]}</span>
       <button className={panel === "" ? "on" : ""} onClick={() => { setPanel(""); setOpen(null); }} aria-label="Tin nhắn"><Icon name="chat" size={30} /><small>Tin nhắn</small></button>
       <button className={panel === "new" ? "on" : ""} onClick={() => setPanel("new")} aria-label="Danh bạ"><Icon name="people" size={30} /><small>Danh bạ</small></button>
+      <button className={open !== null && open === cloudId ? "on" : ""} onClick={() => { if (cloudId) { setOpen(cloudId); setPanel(""); } }} aria-label="My Cloud"><Icon name="cloud" size={30} /><small>My Cloud</small></button>
       <button className={"last" + (panel === "settings" ? " on" : "")} onClick={() => { setPanel("settings"); setOpen(null); }} aria-label="Cài đặt"><Icon name="settings" size={30} /><small>Cài đặt</small></button>
     </div>
     <aside>
@@ -100,9 +107,9 @@ export function Home({ me, family, onLogout }: { me: Me; family: string; onLogou
         <input type="search" placeholder="Tìm kiếm" value={search} onChange={(e) => setSearch(e.target.value)} /></div>
       <Banners notify />
       <nav>{shown.map((c) => <button key={c.id} className={c.id === open ? "row on" : "row"} onClick={() => { setOpen(c.id); setPanel(""); }}>
-        <span className="avatar">{c.type === "DIRECT" ? title(c, me.id)[0] : "👪"}
+        <span className="avatar">{c.type === "CLOUD" ? "☁️" : c.type === "DIRECT" ? title(c, me.id)[0] : "👪"}
           {c.type === "DIRECT" && c.members?.some((m) => m.id !== me.id && online.has(m.id)) && <i />}</span>
-        <span className="grow"><span className="name">{title(c, me.id)}</span><span className="preview">{c.preview ?? "Chưa có tin nhắn"}</span></span>
+        <span className="grow"><span className="name">{title(c, me.id)}</span><span className="preview">{c.preview ?? (c.type === "CLOUD" ? "Lưu ghi chú, ảnh, tệp của riêng bạn" : "Chưa có tin nhắn")}</span></span>
         <span className="meta"><time>{when(c.last_at)}</time>{c.unread > 0 && <em>{c.unread}</em>}</span></button>)}</nav>
     </aside>
     <section className="main">

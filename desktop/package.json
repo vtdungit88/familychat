@@ -1,0 +1,17 @@
+{
+  "name": "familychat-desktop",
+  "productName": "FamilyChat",
+  "version": "1.0.0",
+  "description": "FamilyChat cho Windows",
+  "author": "FamilyChat",
+  "private": true,
+  "main": "main.js",
+  "scripts": { "start": "electron .", "dist": "electron-builder --win --publish never" },
+  "devDependencies": { "electron": "45.8.3", "electron-builder": "26.18.0" },
+  "build": {
+    "appId": "vn.familychat.desktop",
+    "files": ["main.js", "preload.js", "icon-32.png", "icon-192.png"],
+    "win": { "target": "nsis", "icon": "build/icon.png" },
+    "nsis": { "oneClick": true, "artifactName": "FamilyChat-Setup.${ext}" }
+  }
+}
