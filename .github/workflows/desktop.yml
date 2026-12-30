@@ -18,6 +18,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Thử bộ ghi ứng dụng
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File monitor.ps1 -Once
       - run: npm install
       - run: npm run dist
       - name: Đăng bản cài

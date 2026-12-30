@@ -3,6 +3,7 @@ import type { RealtimeChannel } from "@supabase/supabase-js";
 import { sb, rpc, tell, icon, type Conv, type Me, type Msg, type Person } from "./api";
 import { Chat } from "./Chat";
 import { Settings } from "./Settings";
+import { Devices } from "./Devices";
 import { useCall } from "./Call";
 import { Icon } from "./Icon";
 import { Banners } from "./Banners";
@@ -15,7 +16,7 @@ export function Home({ me, family, onLogout }: { me: Me; family: string; onLogou
   const [people, setPeople] = useState<Person[]>([]);
   const [online, setOnline] = useState<Set<string>>(new Set());
   const [open, setOpen] = useState<number | null>(null);
-  const [panel, setPanel] = useState<"" | "new" | "settings">("");
+  const [panel, setPanel] = useState<"" | "new" | "settings" | "devices">("");
   const [search, setSearch] = useState("");
   const [live, setLive] = useState(false);
   const [tick, setTick] = useState(0); // tăng mỗi khi dữ liệu trên máy chủ thay đổi
@@ -99,6 +100,7 @@ export function Home({ me, family, onLogout }: { me: Me; family: string; onLogou
       <button className={panel === "" ? "on" : ""} onClick={() => { setPanel(""); setOpen(null); }} aria-label="Tin nhắn"><Icon name="chat" size={30} /><small>Tin nhắn</small></button>
       <button className={panel === "new" ? "on" : ""} onClick={() => setPanel("new")} aria-label="Danh bạ"><Icon name="people" size={30} /><small>Danh bạ</small></button>
       <button className={open !== null && open === cloudId ? "on" : ""} onClick={() => { if (cloudId) { setOpen(cloudId); setPanel(""); } }} aria-label="My Cloud"><Icon name="cloud" size={30} /><small>My Cloud</small></button>
+      <button className={panel === "devices" ? "on" : ""} onClick={() => { setPanel("devices"); setOpen(null); }} aria-label="Máy tính"><Icon name="monitor" size={30} /><small>Máy tính</small></button>
       <button className={"last" + (panel === "settings" ? " on" : "")} onClick={() => { setPanel("settings"); setOpen(null); }} aria-label="Cài đặt"><Icon name="settings" size={30} /><small>Cài đặt</small></button>
     </div>
     <aside>
@@ -114,6 +116,7 @@ export function Home({ me, family, onLogout }: { me: Me; family: string; onLogou
     </aside>
     <section className="main">
       {panel === "settings" ? <Settings me={me} tick={tick} back={() => setPanel("")} onLogout={logout} />
+      : panel === "devices" ? <Devices me={me} back={() => setPanel("")} />
       : panel === "new" ? <NewChat people={people.filter((p) => p.id !== me.id)} start={start} back={() => setPanel("")} />
       : conv ? <Chat key={conv.id} me={me} conv={conv} tick={tick} online={online} back={() => setOpen(null)} call={(peer, video, name) => void callPerson(peer, video, name)}
           typing={typing?.conv === conv.id ? typing.name : ""}

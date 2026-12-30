@@ -39,6 +39,12 @@ Bấm X thì thu xuống khay hệ thống và vẫn nhận tin, cuộc gọi; t
 - My Cloud: chỉ chủ tài khoản đọc được trong ứng dụng, tệp không tự xoá, tối đa 200 MB mỗi người. Người quản dự án Supabase, hoặc quản trị viên đặt lại mật khẩu của bạn, vẫn có thể xem.
 - Chạm vào tin nhắn: sao chép, chỉnh sửa, thu hồi (với mọi người), xoá ở phía tôi.
 
+## Quản lý máy tính (Windows)
+1. Cài FamilyChat cho Windows trên máy cần quản lý, đăng nhập tài khoản người dùng máy, mở **Máy tính** → **Đưa máy này vào quản lý**.
+2. Quản trị viên vào mục **Máy tính** trên điện thoại: khoá/mở, hẹn tắt, đặt giờ dùng, xem thời gian theo ứng dụng.
+- Máy được quản lý hiện rõ trạng thái ở khay hệ thống; chỉ ghi tên ứng dụng và thời lượng.
+- Không bật được máy từ xa. Người có quyền quản trị Windows, hoặc biết dùng Task Manager, có thể tắt ứng dụng hay gỡ cài đặt: nên cho con dùng tài khoản Windows thường và theo dõi trạng thái ngoại tuyến.
+
 ## Đã kiểm tra / chưa kiểm tra
 Đã: phân quyền RLS; đăng ký, duyệt, nhắn tin, tải tệp, đặt lại mật khẩu, từ chối, xoá tệp hết hạn qua API thật.
 Chưa: giao diện này trên trình duyệt với Supabase thật, realtime, gọi điện, thiết bị di động.

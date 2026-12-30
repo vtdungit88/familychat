@@ -2,6 +2,7 @@
 const { app, BrowserWindow, Tray, Menu, shell, ipcMain, session, Notification } = require("electron");
 const path = require("path");
 const fs = require("fs");
+const agent = require("./agent");
 
 const APP_URL = process.env.FAMILYCHAT_URL || "https://vtdungit88.github.io/familychat/";
 const ORIGIN = new URL(APP_URL).origin;
@@ -52,15 +53,25 @@ else {
     createWindow();
     tray = new Tray(path.join(__dirname, "icon-32.png"));
     tray.setToolTip("FamilyChat");
-    const menu = () => Menu.buildFromTemplate([
+    const trusted = (e) => e.sender === win.webContents && new URL(e.senderFrame.url).origin === ORIGIN;
+    const menu = () => Menu.buildFromTemplate(agent.managed() ? [
+      { label: "Mở FamilyChat", click: show },
+      { label: "Máy này đang được gia đình quản lý", enabled: false },
+      { label: "Xem đang ghi lại những gì", click: agent.explain },
+    ] : [
       { label: "Mở FamilyChat", click: show },
       { label: "Tự chạy khi bật máy", type: "checkbox", checked: autoStart(), click: (item) => { setAutoStart(item.checked); tray.setContextMenu(menu()); } },
       { type: "separator" },
       { label: "Thoát", click: () => app.quit() },
     ]);
-    tray.setContextMenu(menu());
+    const refresh = () => {
+      if (agent.managed() && app.isPackaged) setAutoStart(true);
+      tray.setContextMenu(menu());
+    };
+    agent.start(trusted, refresh);
+    refresh();
     tray.on("click", show);
-    win.on("page-title-updated", (_e, title) => tray.setToolTip(title));
+    win.on("page-title-updated", (_e, title) => tray.setToolTip(agent.managed() ? `${title} · đang được quản lý` : title));
     ipcMain.on("show", (e) => { if (e.sender === win.webContents) show(); });
   });
 }

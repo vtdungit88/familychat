@@ -64,3 +64,6 @@ time{display:block;font-size:.72rem;color:var(--muted);margin-top:4px}
 .sheet button{border:0;border-top:1px solid var(--line);border-radius:0;background:#fff;min-height:50px;text-align:left;padding:0 18px;font-size:1rem}.sheet button.danger{color:#d92d20}
 @media(max-width:700px){.sheet-back{place-items:end stretch}.sheet{width:100%;border-radius:16px 16px 0 0;padding-bottom:env(safe-area-inset-bottom)}}
 dialog.ask{border:0;border-radius:14px;width:min(360px,92vw);padding:18px}dialog.ask::backdrop{background:#0b1b3a66}dialog.ask textarea,dialog.ask input{width:100%;margin:10px 0;font:inherit}
+.card.device{margin:12px 0;display:grid;gap:8px}.device .item{border:0;padding:0}.device small{color:var(--muted)}
+.device .actions button small{font-weight:400;color:inherit}.policy{display:grid;gap:8px}.policy input{width:100%}
+.use{display:grid;grid-template-columns:1fr auto;gap:2px 8px}.use span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.use i{grid-column:1/-1;height:7px;border-radius:4px;background:var(--blue)}
