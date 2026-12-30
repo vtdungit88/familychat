@@ -28,7 +28,7 @@ Schema: `supabase/migrations/` (đã áp dụng). Hàm: `supabase/functions/` (�
 
 ## Cài vào điện thoại và bật thông báo
 - Android (Chrome): mở trang, bấm **Cài đặt** ở dải thông báo, rồi **Cho phép** thông báo.
-- iPhone (Safari): Chia sẻ → Thêm vào MH chính, mở từ biểu tượng, đăng nhập, bấm **Cho phép**.
+- iPhone (Safari): (⋯ →) Chia sẻ → Thêm vào MH chính, mở từ biểu tượng, đăng nhập, bấm **Cho phép**.
 - Mở từ Zalo/Facebook thì chọn "Mở bằng trình duyệt" trước.
 
 ## Đã kiểm tra / chưa kiểm tra

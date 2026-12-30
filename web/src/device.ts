@@ -15,7 +15,7 @@ window.addEventListener("appinstalled", () => { prompt = null; listeners.forEach
 export async function install() {
   if (inAppBrowser) return alert("Bạn đang mở trong Zalo hoặc ứng dụng khác nên chưa cài được.\nHãy bấm dấu ⋮ hoặc ⋯ và chọn \"Mở bằng trình duyệt\" (Chrome trên Android, Safari trên iPhone).");
   if (prompt) { await prompt.prompt(); prompt = null; listeners.forEach((f) => f()); return; }
-  alert(isIOS ? "Trên iPhone/iPad (dùng Safari):\n1. Bấm nút Chia sẻ (ô vuông có mũi tên lên)\n2. Chọn \"Thêm vào MH chính\"\n3. Bấm Thêm"
+  alert(isIOS ? "iPhone chưa nhận được thông báo nếu chưa làm bước này.\n\nTrong Safari:\n1. Bấm nút ⋯ hoặc nút menu cạnh thanh địa chỉ, chọn Chia sẻ (nếu đã thấy nút Chia sẻ thì bấm luôn)\n2. Kéo xuống, chọn \"Thêm vào MH chính\", bấm Thêm\n3. Ra màn hình chính, mở FamilyChat từ biểu tượng mới\n4. Đăng nhập lại và bấm \"Cho phép\" thông báo"
     : "Mở menu ⋮ của trình duyệt Chrome hoặc Edge, chọn \"Cài đặt ứng dụng\" hoặc \"Thêm vào màn hình chính\".");
 }
 
