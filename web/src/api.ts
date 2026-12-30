@@ -25,7 +25,7 @@ export async function account(body: object): Promise<any> {
   return data;
 }
 export async function messages(conv: number, before?: number): Promise<Msg[]> {
-  let q = sb.from("messages").select("*, sender:profiles(display_name), files(*)").eq("conversation_id", conv).order("id", { ascending: false }).limit(30);
+  let q = sb.from("messages").select("*, sender:profiles!messages_sender_id_fkey(display_name), files(*)").eq("conversation_id", conv).order("id", { ascending: false }).limit(30);
   if (before) q = q.lt("id", before);
   const { data, error } = await q;
   if (error) throw new Error(error.message);

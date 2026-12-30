@@ -2,17 +2,23 @@ import { useEffect, useState } from "react";
 import { sb, rpc, account, email, tell, type Me } from "./api";
 import { enablePush, install, installed, isDesktopApp, isWindows, desktopDownload } from "./device";
 import { ask } from "./ask";
+import { renameGroup, deleteGroup } from "./groups";
 
 const actions: Record<string, string> = { "family.create": "Tạo gia đình", approve: "Duyệt", suspend: "Khoá", ADMIN: "Cấp quyền quản trị", MEMBER: "Gỡ quyền quản trị",
-  "member.reject": "Từ chối", "member.reset_password": "Đặt lại mật khẩu", "invite.rotate": "Đổi mã gia đình", "invite.revoke": "Thu hồi mã" };
+  "member.reject": "Từ chối", "member.reset_password": "Đặt lại mật khẩu", "invite.rotate": "Đổi mã gia đình", "invite.revoke": "Thu hồi mã", "group.rename": "Đổi tên nhóm", "group.delete": "Xoá nhóm" };
 const roles = { OWNER: "Chủ gia đình", ADMIN: "Quản trị", MEMBER: "Thành viên" } as const;
 const states = { PENDING: "Chờ duyệt", ACTIVE: "Hoạt động", SUSPENDED: "Đã khoá" } as const;
 
 export function Settings({ me, tick, back, onLogout }: { me: Me; tick: number; back: () => void; onLogout: () => void }) {
   const [data, setData] = useState<any>();
+  const [groups, setGroups] = useState<{ id: number; type: string; title: string; members: number }[]>([]);
   const [secret, setSecret] = useState<[string, string]>();
   const isAdmin = me.role !== "MEMBER";
-  const load = () => { if (isAdmin) void rpc("admin_overview").then(setData).catch(tell); };
+  const load = () => {
+    if (!isAdmin) return;
+    void rpc("admin_overview").then(setData).catch(tell);
+    void rpc("admin_groups").then(setGroups).catch(tell);
+  };
   useEffect(load, [tick]);
   const act = (run: () => Promise<unknown>, ask?: string) => async () => {
     if (ask && !confirm(ask)) return;
@@ -56,6 +62,12 @@ export function Settings({ me, tick, back, onLogout }: { me: Me; tick: number; b
             {me.role === "OWNER" && <button onClick={act(member(u.id, u.role === "ADMIN" ? "MEMBER" : "ADMIN"))}>
               {u.role === "ADMIN" ? "Gỡ quản trị" : "Cấp quản trị"}</button>}</>}
         </div>}
+      </div>)}
+      <h3>Nhóm chat</h3>
+      {groups.map((g) => <div className="item" key={g.id}>
+        <div className="grow"><b>{g.title}</b> <small>{g.members} thành viên</small></div>
+        <div className="actions"><button onClick={() => void renameGroup(g.id, g.title).then(load)}>Đổi tên</button>
+          {g.type === "GROUP" && <button onClick={() => void deleteGroup(g.id, g.title).then(load)}>Xoá</button>}</div>
       </div>)}
       {me.role === "OWNER" && <><h3>Mã gia đình</h3><div className="actions">
         <button onClick={act(invite(true), "Tạo mã mới? Mã cũ sẽ mất hiệu lực.")}>Tạo mã mới</button>

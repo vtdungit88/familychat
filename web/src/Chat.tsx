@@ -6,6 +6,7 @@ import { Icon } from "./Icon";
 import { ask } from "./ask";
 import { MsgMenu, type Action } from "./MsgMenu";
 import { isDesktopApp } from "./device";
+import { renameGroup, deleteGroup } from "./groups";
 
 // biến đường link thành liên kết bấm được
 const linkify = (text: string) => text.split(/(https?:\/\/[^\s]+)/g).map((p, i) => i % 2 ? <a key={i} href={p} target="_blank" rel="noreferrer noopener">{p}</a> : p);
@@ -22,13 +23,15 @@ export function Chat({ me, conv, tick, typing, onTyping, online, back, call }: {
   const [callKind, setCallKind] = useState<"" | "voice" | "video">("");
   const [menu, setMenu] = useState<Msg | null>(null);
   const cloud = conv.type === "CLOUD";
+  const [groupMenu, setGroupMenu] = useState(false), [failed, setFailed] = useState("");
+  const isAdmin = me.role !== "MEMBER", isGroup = conv.type === "GROUP" || conv.type === "FAMILY";
   const box = useRef<HTMLDivElement>(null), stick = useRef(true), lastTyped = useRef(0), pendingId = useRef(newId());
 
   const load = () => messages(conv.id).then((r) => {
     // giữ phần tin cũ đã tải, thay phần mới nhất
     setMsgs((all) => all.length && r.length && all.at(-1)!.id >= r[0].id ? merge(all, r) : r);
-    setMore((x) => x || r.length === 30);
-  }).catch(() => {});
+    setMore((x) => x || r.length === 30); setFailed("");
+  }).catch((e: Error) => setFailed(e.message));
   useEffect(() => { void load(); }, [conv.id, tick]);
 
   const last = msgs.at(-1)?.id ?? 0;
@@ -110,13 +113,14 @@ export function Chat({ me, conv, tick, typing, onTyping, online, back, call }: {
       {!cloud && (["voice", "video"] as const).map((k) => <button key={k} className="head-btn" aria-label={k === "voice" ? "Gọi thoại" : "Gọi video"} title={k === "voice" ? "Gọi thoại" : "Gọi video"}
         onClick={() => conv.type === "DIRECT" && other ? call(other.id, k === "video", other.name) : setCallKind(callKind === k ? "" : k)}>
         <Icon name={k === "voice" ? "phone" : "video"} /></button>)}
-      {conv.type === "GROUP" && <button onClick={() => confirm("Rời nhóm này?") && rpc("leave_group", { conv: conv.id }).then(back).catch(tell)}>Rời nhóm</button>}
+      {(conv.type === "GROUP" || (conv.type === "FAMILY" && isAdmin)) && <button className="head-btn" aria-label="Tuỳ chọn nhóm" title="Tuỳ chọn nhóm" onClick={() => setGroupMenu(true)}>⋯</button>}
     </div>
     {callKind && <div className="call-pick"><b>{callKind === "video" ? "Gọi video cho ai?" : "Gọi thoại cho ai?"}</b>
       {conv.members?.filter((m) => m.id !== me.id).map((m) =>
         <button key={m.id} onClick={() => { call(m.id, callKind === "video", m.name); setCallKind(""); }}>{m.name}{online.has(m.id) ? " 🟢" : ""}</button>)}
       {(conv.members?.length ?? 0) < 2 && <span>Chưa có thành viên khác để gọi.</span>}</div>}
     <div className="scroll msgs" ref={box} onScroll={(e) => { const b = e.currentTarget; stick.current = b.scrollHeight - b.scrollTop - b.clientHeight < 80; }}>
+      {failed && <p className="system error">Không tải được tin nhắn: {failed} <button className="link" onClick={() => void load()}>Thử lại</button></p>}
       {more && <button className="link" onClick={() => older().catch(tell)}>Xem tin cũ hơn</button>}
       {msgs.map((m) => m.system ? <p key={m.id} className="system">{m.body}</p> :
         <div key={m.id} className={m.sender_id === me.id ? "msg mine" : "msg"} onClick={open(m)} onContextMenu={open(m)}>
@@ -126,7 +130,12 @@ export function Chat({ me, conv, tick, typing, onTyping, online, back, call }: {
             {m.edited_at && " · đã sửa"}{!cloud && m.id === mine && ` · ${status(m)}`}</time>
         </div>)}
     </div>
-    {menu && <MsgMenu msg={menu} actions={actions(menu)} close={() => setMenu(null)} />}
+    {menu && <MsgMenu heading={menu.deleted_at ? "Tin nhắn đã thu hồi" : menu.body?.slice(0, 80) ?? menu.files[0]?.name ?? ""} actions={actions(menu)} close={() => setMenu(null)} />}
+    {groupMenu && isGroup && <MsgMenu heading={title(conv, me.id)} close={() => setGroupMenu(false)} actions={[
+      ...(isAdmin ? [{ label: "✏️ Đổi tên nhóm", run: () => void renameGroup(conv.id, conv.title!).then(load) }] : []),
+      ...(conv.type === "GROUP" ? [{ label: "🚪 Rời nhóm", run: () => confirm("Rời nhóm này?") && void rpc("leave_group", { conv: conv.id }).then(back).catch(tell) }] : []),
+      ...(conv.type === "GROUP" && isAdmin ? [{ label: "🗑️ Xoá nhóm", danger: true, run: () => void deleteGroup(conv.id, conv.title!).then((ok) => ok && back()) }] : []),
+    ]} />}
     <Composer text={text} busy={sending} onSend={send} onQuick={quick} onFiles={upload}
       setText={(v) => { setText(v); pendingId.current = newId(); }}
       onTyping={() => { if (Date.now() - lastTyped.current > 2000) { lastTyped.current = Date.now(); onTyping(); } }} />
