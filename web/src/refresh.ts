@@ -3,9 +3,9 @@ const current = document.querySelector<HTMLScriptElement>('script[type="module"]
 let stale = false;
 
 function apply() {
-  // không tải lại khi đang gọi, đang gõ dở hoặc người dùng đang xem
+  // không tải lại khi đang gọi, đang gõ dở hoặc người dùng đang xem (trang đăng nhập chưa gõ gì thì tải lại ngay)
   const typing = [...document.querySelectorAll<HTMLTextAreaElement | HTMLInputElement>("textarea, input")].some((x) => x.value && x.type !== "search");
-  if (stale && !typing && !document.querySelector(".call, dialog[open]") && (document.hidden || !document.hasFocus())) location.reload();
+  if (stale && !typing && !document.querySelector(".call, dialog[open]") && (document.hidden || !document.hasFocus() || document.querySelector(".login"))) location.reload();
 }
 async function check() {
   if (!current || stale) return apply();
@@ -17,5 +17,6 @@ async function check() {
   } catch { /* mất mạng */ }
 }
 setInterval(check, 5 * 60_000);
-document.addEventListener("visibilitychange", apply);
+setTimeout(check, 3000); // mở lên là kiểm tra ngay
+document.addEventListener("visibilitychange", () => void check());
 window.addEventListener("blur", apply);

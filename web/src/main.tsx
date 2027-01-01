@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { sb, account, email, icon, type Me } from "./api";
+import { VersionInfo } from "./Version";
 import { passwordRule, strong } from "./password";
 import { Home } from "./Home";
 import { Banners } from "./Banners";
@@ -80,6 +81,7 @@ function App() {
       <button className="link" onClick={() => setMode(mode === "login" ? "register" : "login")}>
         {mode === "login" ? "Chưa có tài khoản? Đăng ký" : "Tôi đã có tài khoản"}</button>
     </section>
+    <VersionInfo />
   </main>;
 }
 if ("serviceWorker" in navigator) void navigator.serviceWorker.register(import.meta.env.BASE_URL + "sw.js");
