@@ -14,6 +14,8 @@ riêng `familychat` (zfeltssmgfqdctuskwgj, Singapore). Không dùng chung với 
 - Nhóm: ai cũng tạo được; chủ nhóm đổi tên, mời ra, xoá nhóm, chuyển quyền, đổi hoặc tắt mã nhóm. Thành viên thêm được bạn của mình; người khác vào bằng mã nhóm.
 - `vtdungit` là quản trị hệ thống duy nhất: khoá, xoá, đặt lại mật khẩu tài khoản. Không đọc được trò chuyện trong ứng dụng.
 
+**Khi có thay đổi người dùng cần biết:** thêm một dòng ngắn vào `news` trong `web/src/News.tsx` (id tăng dần). Người dùng thấy như một tin nhắn mới.
+
 ## Giới hạn
 - Chưa có mã hoá đầu cuối; người quản dự án Supabase đọc được dữ liệu.
 - Gọi điện chỉ dùng STUN: có thể không nối được qua 4G. Thêm TURN bằng biến build `VITE_ICE_SERVERS` (JSON).

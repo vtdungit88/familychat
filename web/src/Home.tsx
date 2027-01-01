@@ -8,6 +8,7 @@ import { Icon } from "./Icon";
 import { Banners } from "./Banners";
 import { beep, disablePush, isDesktopApp, showWindow } from "./device";
 import { useBack } from "./mobile";
+import { NewsPage, NewsRow, useNews } from "./News";
 import { VersionTag } from "./Version";
 import { MsgMenu, type Action } from "./MsgMenu";
 import { Avatar, avatars } from "./Avatar";
@@ -20,7 +21,7 @@ export function Home({ me, onLogout }: { me: Me; onLogout: () => void }) {
   const [people, setPeople] = useState<Person[]>([]);
   const [friends, setFriends] = useState<Friend[]>([]);
   const [open, setOpen] = useState<number | null>(null);
-  const [panel, setPanel] = useState<"" | "new" | "settings" | "devices">("");
+  const [panel, setPanel] = useState<"" | "new" | "settings" | "devices" | "news">("");
   const [search, setSearch] = useState("");
   const [live, setLive] = useState(false);
   const [tick, setTick] = useState(0); // tăng mỗi khi dữ liệu trên máy chủ thay đổi
@@ -93,6 +94,10 @@ export function Home({ me, onLogout }: { me: Me; onLogout: () => void }) {
   }, [me.id]);
 
   const conv = convs.find((c) => c.id === open);
+  const news = useNews();
+  // chưa đọc thì nằm trên cùng, đọc rồi xuống cuối danh sách
+  const newsRow = "thông báo familychat".includes(search.trim().toLowerCase()) &&
+    <NewsRow unread={news.unread} on={panel === "news"} open={() => { setOpen(null); setPanel("news"); news.markRead(); }} />;
   const app = useRef<HTMLDivElement>(null);
   useBack(app, !!(conv || panel), () => { setOpen(null); setPanel(""); });
   const contacts = people.filter((p) => friends.some((f) => f.id === p.id && f.state === "friend"));
@@ -136,7 +141,7 @@ export function Home({ me, onLogout }: { me: Me; onLogout: () => void }) {
   return <div ref={app} className={"app" + (conv || panel ? " detail" : "")}>
     <div className="rail">
       <button className="me-btn" title="Trang cá nhân" aria-label="Trang cá nhân" onClick={() => { setPanel("settings"); setOpen(null); }}><Avatar id={me.id} label={me.display_name} className="me" /></button>
-      <button className={panel === "" ? "on" : ""} onClick={() => { setPanel(""); setOpen(null); }} aria-label="Tin nhắn"><Icon name="chat" size={30} /><small>Tin nhắn</small></button>
+      <button className={panel === "" || panel === "news" ? "on" : ""} onClick={() => { setPanel(""); setOpen(null); }} aria-label="Tin nhắn"><Icon name="chat" size={30} /><small>Tin nhắn</small></button>
       <button className={panel === "new" ? "on" : ""} onClick={() => setPanel("new")} aria-label="Danh bạ"><Icon name="people" size={30} /><small>Danh bạ</small>{invites > 0 && <em>{invites}</em>}</button>
       <button className={open !== null && open === cloudId ? "on" : ""} onClick={() => { if (cloudId) { setOpen(cloudId); setPanel(""); } }} aria-label="My Cloud"><Icon name="cloud" size={30} /><small>My Cloud</small></button>
       <button className={panel === "devices" ? "on" : ""} onClick={() => { setPanel("devices"); setOpen(null); }} aria-label="Máy tính"><Icon name="monitor" size={30} /><small>Máy tính</small></button>
@@ -147,16 +152,17 @@ export function Home({ me, onLogout }: { me: Me; onLogout: () => void }) {
         <button className="head-btn" onClick={() => setPanel("new")} aria-label="Trò chuyện mới"><Icon name="plus" /></button>
         <input type="search" placeholder="Tìm kiếm" value={search} onChange={(e) => setSearch(e.target.value)} /></div>
       <Banners notify />
-      <nav>{shown.map((c) => <button key={c.id} className={c.id === open ? "row on" : "row"} onClick={() => { setOpen(c.id); setPanel(""); }}>
+      <nav>{news.unread > 0 && newsRow}{shown.map((c) => <button key={c.id} className={c.id === open ? "row on" : "row"} onClick={() => { setOpen(c.id); setPanel(""); }}>
         <span className="av">{c.type === "DIRECT" ? <Avatar id={c.members?.find((m) => m.id !== me.id)?.id} label={title(c, me.id)} />
             : <Avatar src={c.avatar} label={c.type === "CLOUD" ? "☁️" : "👥"} />}
           {c.type === "DIRECT" && c.members?.some((m) => m.id !== me.id && online.has(m.id)) && <i />}</span>
         <span className="grow"><span className="name">{title(c, me.id)}</span><span className="preview">{c.preview ?? (c.type === "CLOUD" ? "Lưu ghi chú, ảnh, tệp của riêng bạn" : "Chưa có tin nhắn")}</span></span>
-        <span className="meta"><time>{when(c.last_at)}</time>{c.unread > 0 && <em>{c.unread}</em>}</span></button>)}</nav>
+        <span className="meta"><time>{when(c.last_at)}</time>{c.unread > 0 && <em>{c.unread}</em>}</span></button>)}{news.unread === 0 && newsRow}</nav>
     </aside>
     <section className="main">
       {panel === "settings" ? <Settings me={me} back={() => setPanel("")} onLogout={logout} />
       : panel === "devices" ? <Devices me={me} groups={convs.filter((c) => c.type === "GROUP")} back={() => setPanel("")} />
+      : panel === "news" ? <NewsPage back={() => setPanel("")} />
       : panel === "new" ? <Contacts friends={friends} start={start} person={showProfile} find={find} changed={changed} join={join} back={() => setPanel("")} />
       : conv ? <Chat key={conv.id} me={me} conv={conv} tick={tick} online={online} back={() => setOpen(null)} person={showProfile} find={find} contacts={contacts} call={(peer, video, name) => void callPerson(peer, video, name)}
           changed={reload} />
