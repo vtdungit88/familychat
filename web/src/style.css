@@ -69,3 +69,28 @@ dialog.ask{border:0;border-radius:14px;width:min(360px,92vw);padding:18px}dialog
 .use{display:grid;grid-template-columns:1fr auto;gap:2px 8px}.use span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.use i{grid-column:1/-1;height:7px;border-radius:4px;background:var(--blue)}
 .msg .sender{display:block;border:0;background:none;padding:0 0 2px;min-height:0;font-weight:700;font-size:.98rem;cursor:pointer}
 button.peer{border:0;background:none;padding:0;min-height:0;font:inherit;font-weight:700;color:inherit;text-align:left;cursor:pointer}
+.avatar img{width:100%;height:100%;border-radius:50%;object-fit:cover}.avatar.small{width:32px;height:32px;font-size:.85rem}.avatar.big{width:84px;height:84px;font-size:2rem}
+.av{position:relative;flex:none;display:flex}.av i{position:absolute;right:1px;bottom:1px;width:13px;height:13px;border-radius:50%;background:#1fbf5b;border:2px solid #fff}
+button.me-btn{border:0;background:none;padding:0;min-height:0;border-radius:50%;flex:none}.rail button.me-btn{width:auto;padding:0;margin-bottom:12px}.rail .me{margin:0}
+.rail button{position:relative}.rail button em{position:absolute;top:4px;right:14px}
+.profile{display:flex;align-items:center;gap:14px;margin-bottom:12px}.profile b{font-size:1.25rem}
+.add-friend{display:flex;gap:8px}.add-friend input{flex:1}button.danger{color:#d92d20}
+.line{display:flex;gap:8px;align-items:flex-start;max-width:min(84%,600px);align-self:flex-start}.line.mine{align-self:flex-end}
+.line .msg{max-width:100%;min-width:0;position:relative;margin-bottom:6px}.line .msg.mine{align-self:auto}
+.reacts{display:flex;justify-content:flex-end;gap:4px;margin:4px -6px -18px 0}
+.reacts button{min-height:0;padding:1px 7px;border-radius:20px;font-size:.8rem;box-shadow:0 1px 3px #0b2e6b26}.reacts button.on{border-color:var(--blue);background:var(--soft)}.reacts .add{filter:grayscale(1);opacity:.65}
+.react-row{display:flex;justify-content:space-around;padding:6px;border-top:1px solid var(--line)}.sheet .react-row button{border:0;padding:0 6px;font-size:1.7rem;min-height:46px}
+.quote{display:block;border-left:3px solid var(--blue);background:#0866ff14;border-radius:6px;padding:4px 8px;margin-bottom:6px;font-size:.85rem;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.quote b{display:block;color:#081b3a}
+.reply-bar{display:flex;gap:8px;align-items:center;padding:6px 10px;background:#fff;border-top:1px solid var(--line)}.reply-bar .quote{margin:0;min-width:0}
+.vcard{display:grid;gap:4px;min-width:190px}
+.picker.list{gap:6px;align-items:center}.picker.list button,.picker.list .pill{font-size:.95rem;border:1px solid var(--line);border-radius:20px;padding:6px 12px;display:flex;align-items:center;gap:6px;min-height:40px;cursor:pointer;font-weight:400}
+.quick{display:flex}.picker.list .quick button:first-child{border-radius:20px 0 0 20px}.picker.list .quick button:last-child{border-radius:0 20px 20px 0;border-left:0;color:var(--muted)}
+.smile{flex:none;border:0;background:none;padding:0;min-width:40px;display:grid;place-items:center;color:#22406e}
+dialog.ask img{display:block;max-width:100%;max-height:60vh;margin-bottom:10px}
+.sheet.panel{width:min(460px,94vw);max-height:86dvh;overflow-y:auto;display:block}.sheet.panel>button{width:100%;text-align:center}
+.panel-head{display:grid;justify-items:center;gap:6px;padding:18px 14px}.panel-head b{font-size:1.2rem}.panel-head .actions{justify-content:center}
+.sheet.panel .panel-head button,.sheet.panel .panel-part button,.sheet.panel .item button{border:1px solid var(--line);border-radius:10px;min-height:40px;padding:4px 12px;text-align:center;font-size:.92rem}
+.sheet.panel .panel-part button.primary{background:var(--blue);color:#fff}.sheet.panel .item button.peer{border:0;padding:0;text-align:left;font-size:1rem}
+.panel-part{display:grid;gap:8px;padding:12px 14px;border-top:1px solid var(--line)}.panel-part .item{margin:0}.panel-part small{padding:0;white-space:normal}.panel-part .code{margin:0}
+.share{display:grid;gap:6px}.share select{font:inherit;padding:10px;border:1px solid var(--line);border-radius:10px;background:#fff}
+.item>.grow{min-width:140px}button.peer small{font-weight:400}

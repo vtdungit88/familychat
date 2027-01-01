@@ -1,9 +1,9 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { rpc, tell, type Me } from "./api";
+import { rpc, tell, type Conv, type Me } from "./api";
 import { ask } from "./ask";
 import { desktopDownload, isDesktopApp } from "./device";
 
-type Device = { id: string; name: string; owner: string; locked: boolean; grant_until: string | null; off_at: string | null; allow_from: string | null;
+type Device = { id: string; name: string; owner: string; mine: boolean; group_id: number | null; group: string | null; control: boolean; locked: boolean; grant_until: string | null; off_at: string | null; allow_from: string | null;
   allow_to: string | null; daily_limit: number | null; has_pin: boolean; state: string | null; online: boolean; last_seen: string | null;
   usage: { day: string; app: string; seconds: number }[]; alerts: { body: string; created_at: string }[] };
 
@@ -11,10 +11,9 @@ const desktop = () => (window as any).familyDesktop;
 const dur = (s: number) => s >= 3600 ? `${Math.floor(s / 3600)} giờ ${Math.floor(s % 3600 / 60)} phút` : `${Math.ceil(s / 60)} phút`;
 const dayName = (d: string) => d === new Date().toLocaleDateString("sv-SE") ? "Hôm nay" : d.split("-").reverse().slice(0, 2).join("/");
 
-export function Devices({ me, back }: { me: Me; back: () => void }) {
+export function Devices({ me, groups, back }: { me: Me; groups: Conv[]; back: () => void }) {
   const [list, setList] = useState<Device[] | null>(null);
   const [here, setHere] = useState<string | null>(null);
-  const isAdmin = me.role !== "MEMBER";
   const load = () => rpc<Device[]>("device_list").then(setList).catch(() => {});
   useEffect(() => {
     void load(); void desktop()?.deviceId?.().then(setHere);
@@ -35,14 +34,14 @@ export function Devices({ me, back }: { me: Me; back: () => void }) {
   return <div className="page"><div className="bar"><button onClick={back}>←</button><b>Máy tính</b></div><div className="scroll">
     {isDesktopApp && !desktop()?.consent && <p className="card">Bản cài trên máy này đã cũ. <a href={desktopDownload}>Tải bản mới</a> rồi cài đè để dùng chức năng quản lý.</p>}
     {isDesktopApp && desktop()?.consent && !here && list && <button className="primary" onClick={enroll}>💻 Đưa máy này vào quản lý</button>}
-    {isAdmin && me.role === "OWNER" && <small>Để người kia cùng xem và điều khiển: Cài đặt → Thành viên → “Cấp quản trị”.</small>}
+    <small>Chủ nhóm chỉ xem và điều khiển được máy của bạn khi bạn cấp quyền cho nhóm đó.</small>
     {list && !list.length && <div className="card"><b>Chưa có máy nào được quản lý</b>
-      <p>Trên máy tính cần quản lý: cài <a href={desktopDownload}>FamilyChat cho Windows</a>, đăng nhập tài khoản của người dùng máy, mở mục <b>Máy tính</b> và bấm “Đưa máy này vào quản lý”.</p></div>}
-    {list?.map((d) => <Card key={d.id} d={d} admin={isAdmin} here={d.id === here} reload={load} />)}
+      <p>Trên máy tính cần quản lý: cài <a href={desktopDownload}>FamilyChat cho Windows</a>, đăng nhập tài khoản của người dùng máy, mở mục <b>Máy tính</b>, bấm “Đưa máy này vào quản lý” rồi chọn nhóm được cấp quyền.</p></div>}
+    {list?.map((d) => <Card key={d.id} d={d} groups={groups} admin={d.control} here={d.id === here} reload={load} />)}
   </div></div>;
 }
 
-function Card({ d, admin, here, reload }: { d: Device; admin: boolean; here: boolean; reload: () => unknown }) {
+function Card({ d, groups, admin, here, reload }: { d: Device; groups: Conv[]; admin: boolean; here: boolean; reload: () => unknown }) {
   const [edit, setEdit] = useState(false), [sent, setSent] = useState("");
   const days = [...new Set(d.usage.map((u) => u.day))].sort().reverse();
   const [day, setDay] = useState("");
@@ -57,6 +56,21 @@ function Card({ d, admin, here, reload }: { d: Device; admin: boolean; here: boo
       setSent(d.online ? note : "Máy đang tắt hoặc mất mạng"); setTimeout(() => setSent(""), 6000); await reload();
     } catch (e) { tell(e); }
   };
+  // chủ máy cấp hoặc thu hồi quyền quản lý; người quản lý đã đặt mã thì phải nhập mã
+  async function share(conv: number | null) {
+    const name = groups.find((g) => g.id === conv)?.title;
+    if (!confirm(conv ? `Cho chủ nhóm "${name}" xem thời gian dùng, khoá và tắt máy "${d.name}"?` : `Thu hồi quyền quản lý máy "${d.name}"? Mọi khoá và lịch sẽ bị bỏ.`)) return;
+    try {
+      let result = await rpc<string>("device_share", { device: d.id, conv });
+      if (result === "pin") {
+        const pin = await ask("Nhập mã mở khoá do người quản lý đặt", "", "password"); if (!pin) return;
+        result = await rpc<string>("device_share", { device: d.id, conv, pin });
+      }
+      if (result === "pin") alert("Mã không đúng");
+      if (result === "wait") alert("Nhập sai quá nhiều, thử lại sau 10 phút");
+      await reload();
+    } catch (e) { tell(e); }
+  }
   async function savePolicy(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const v = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
@@ -73,6 +87,11 @@ function Card({ d, admin, here, reload }: { d: Device; admin: boolean; here: boo
     <div className="item"><div className="grow"><b>{d.online ? "🟢" : "⚪"} {d.name}</b>
       <small>{d.owner}{here ? " · máy này" : ""} · {d.online ? (d.state?.startsWith("locked") ? "đang khoá" : "đang dùng")
         : d.last_seen ? `ngoại tuyến từ ${new Date(d.last_seen).toLocaleString("vi-VN")}` : "chưa kết nối"}</small></div></div>
+    {d.mine ? <label className="share">Cấp quyền quản lý cho chủ nhóm
+      <select value={d.group_id ?? ""} onChange={(e) => void share(e.target.value ? Number(e.target.value) : null)}>
+        <option value="">Không cấp (chỉ mình tôi)</option>
+        {groups.map((g) => <option key={g.id} value={g.id}>{g.title}</option>)}</select></label>
+      : <small>Được chia sẻ vào nhóm “{d.group}”</small>}
     <small>{[d.locked && "Đang đặt khoá", granted && `Được dùng đến ${granted.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}`,
       d.allow_from && `Cho dùng ${d.allow_from}–${d.allow_to}`, d.daily_limit && `Tối đa ${dur(d.daily_limit * 60)}/ngày`, d.off_at && `Tự tắt lúc ${d.off_at}`]
       .filter(Boolean).join(" · ") || "Chưa đặt lịch"}</small>

@@ -1,4 +1,4 @@
-// Quản lý máy trong gia đình: ghi thời gian dùng ứng dụng, khoá màn hình, hẹn giờ tắt.
+// Quản lý máy từ xa: ghi thời gian dùng ứng dụng, khoá màn hình, hẹn giờ tắt.
 // Luôn công khai: biểu tượng khay ghi rõ máy đang được quản lý.
 const { app, BrowserWindow, Notification, dialog, ipcMain, powerMonitor, screen } = require("electron");
 const { spawn, execFile } = require("child_process");
@@ -59,7 +59,7 @@ function protect(action) {
 function why() {
   const p = cfg.policy || {}, now = Date.now();
   if ((cfg.pinUntil || 0) > now || (cfg.grantUntil || 0) > now) return "";
-  if (p.locked) return "Bố mẹ đã khoá máy này.";
+  if (p.locked) return "Người quản lý đã khoá máy này.";
   if (p.allow_from && p.allow_to) {
     const t = hhmm(), a = p.allow_from, b = p.allow_to;
     const inside = a <= b ? t >= a && t < b : t >= a || t < b;
@@ -154,10 +154,10 @@ async function sync(state) {
       done.push(c.id);
       if (c.kind === "shutdown" || c.kind === "restart") {
         const restart = c.kind === "restart", seconds = Math.max(30, Number(c.arg) * 60);
-        power(restart ? "/r" : "/s", seconds, "Bố mẹ đã hẹn giờ. Hãy lưu bài.");
+        power(restart ? "/r" : "/s", seconds, "Người quản lý đã hẹn giờ. Hãy lưu bài.");
         alarm(restart ? "Sắp khởi động lại" : "Sắp tắt máy", `Máy sẽ ${restart ? "khởi động lại" : "tắt"} sau ${Number(c.arg) ? c.arg + " phút" : "30 giây"}. Hãy lưu bài.`);
-      } else if (c.kind === "cancel") { cancelShutdown(); alarm("Đã huỷ", "Bố mẹ đã huỷ hẹn giờ tắt máy."); }
-      else if (c.kind === "message") alarm("Lời nhắn từ gia đình", String(c.arg));
+      } else if (c.kind === "cancel") { cancelShutdown(); alarm("Đã huỷ", "Người quản lý đã huỷ hẹn giờ tắt máy."); }
+      else if (c.kind === "message") alarm("Lời nhắn từ người quản lý", String(c.arg));
     }
     save(); tick();
   } catch { /* mất mạng: giữ quy định đã nhận lần cuối */ }
@@ -195,8 +195,8 @@ exports.reportUninstall = async () => {
   try { cfg = JSON.parse(fs.readFileSync(file(), "utf8")); } catch { return; }
   await sync("uninstall");
 };
-exports.explain = () => void dialog.showMessageBox({ type: "info", title: "Máy đang được gia đình quản lý", buttons: ["Đóng"],
-  message: "Quản trị viên gia đình xem được: tên ứng dụng bạn dùng và thời lượng, máy đang bật hay tắt.\nHọ có thể: khoá máy, hẹn giờ tắt máy, gửi lời nhắn.\nKhông ghi: màn hình, phím gõ, nội dung, trang web đã xem.\nBạn xem được cùng số liệu đó ở mục Máy tính trong FamilyChat." });
+exports.explain = () => void dialog.showMessageBox({ type: "info", title: "Máy đang được quản lý", buttons: ["Đóng"],
+  message: "Người quản lý (bạn, hoặc chủ nhóm được bạn cấp quyền) xem được: tên ứng dụng bạn dùng và thời lượng, máy đang bật hay tắt.\nHọ có thể: khoá máy, hẹn giờ tắt máy, gửi lời nhắn.\nKhông ghi: màn hình, phím gõ, nội dung, trang web đã xem.\nBạn xem được cùng số liệu đó ở mục Máy tính trong FamilyChat." });
 
 exports.start = (trusted, changed) => {
   onChange = changed;
@@ -211,8 +211,8 @@ exports.start = (trusted, changed) => {
   ipcMain.handle("device:consent", async (e) => {
     if (!trusted(e) || cfg) return false;
     const r = await dialog.showMessageBox({ type: "question", title: "Quản lý máy này", buttons: ["Không", "Đồng ý"], defaultId: 0, cancelId: 0,
-      message: "Đưa máy tính này vào quản lý của gia đình?",
-      detail: "Quản trị viên sẽ xem được ứng dụng đã dùng và thời lượng, khoá máy, hẹn giờ tắt. Không ghi màn hình, phím gõ hay nội dung. Chỉ quản trị viên gỡ được." });
+      message: "Đưa máy tính này vào quản lý từ xa?",
+      detail: "Bạn, hoặc chủ nhóm được bạn cấp quyền, sẽ xem được ứng dụng đã dùng và thời lượng, khoá máy, hẹn giờ tắt. Không ghi màn hình, phím gõ hay nội dung. Bạn thu hồi quyền ở mục Máy tính." });
     if (r.response !== 1) return false;
     consentAt = Date.now();
     return true;

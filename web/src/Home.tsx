@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { RealtimeChannel } from "@supabase/supabase-js";
-import { sb, rpc, tell, icon, type Conv, type Me, type Msg, type Person } from "./api";
+import { sb, rpc, tell, icon, type Conv, type Me, type Person, type Friend } from "./api";
 import { Chat } from "./Chat";
 import { Settings } from "./Settings";
 import { Devices } from "./Devices";
@@ -8,24 +7,34 @@ import { useCall } from "./Call";
 import { Icon } from "./Icon";
 import { Banners } from "./Banners";
 import { beep, disablePush, isDesktopApp, showWindow } from "./device";
-import { MsgMenu } from "./MsgMenu";
+import { MsgMenu, type Action } from "./MsgMenu";
+import { Avatar, avatars } from "./Avatar";
+import { Contacts, relation, type Found } from "./Contacts";
 
 export const title = (c: Conv, me: string) => c.type === "CLOUD" ? "My Cloud" : c.type === "DIRECT" ? c.members?.find((m) => m.id !== me)?.name ?? "Tài khoản đã khoá" : c.title!;
 
-export function Home({ me, family, onLogout }: { me: Me; family: string; onLogout: () => void }) {
+export function Home({ me, onLogout }: { me: Me; onLogout: () => void }) {
   const [convs, setConvs] = useState<Conv[]>([]);
   const [people, setPeople] = useState<Person[]>([]);
-  const [online, setOnline] = useState<Set<string>>(new Set());
+  const [friends, setFriends] = useState<Friend[]>([]);
   const [open, setOpen] = useState<number | null>(null);
   const [panel, setPanel] = useState<"" | "new" | "settings" | "devices">("");
   const [search, setSearch] = useState("");
   const [live, setLive] = useState(false);
   const [tick, setTick] = useState(0); // tăng mỗi khi dữ liệu trên máy chủ thay đổi
-  const [typing, setTyping] = useState<{ conv: number; name: string } | null>(null);
-  const channel = useRef<RealtimeChannel | null>(null);
   const call = useCall(me, people);
-  const [profile, setProfile] = useState<{ id: string; name: string } | null>(null);
-  const showProfile = (id: string, name: string) => setProfile({ id, name });
+  const [profile, setProfile] = useState<{ id: string; name: string; state: Found["state"] } | null>(null);
+  const relate = (id: string): Found["state"] => friends.find((f) => f.id === id)?.state ?? "none";
+  // đang hoạt động: máy của họ vừa báo trong 2 phút rưỡi gần đây
+  const online = new Set(people.filter((p) => p.last_seen && Date.now() - Date.parse(p.last_seen) < 150_000).map((p) => p.id));
+  const showProfile = (id: string, name: string) => setProfile({ id, name, state: relate(id) });
+  async function find(username: string) {
+    const f = await rpc<Found | null>("friend_find", { username });
+    if (!f) throw new Error("Không tìm thấy tài khoản này");
+    if (f.avatar) avatars.set(f.id, f.avatar);
+    setProfile({ id: f.id, name: `${f.name} (@${f.username})`, state: f.state });
+  }
+  const changed = () => setTick((n) => n + 1);
   useEffect(() => { (window as any).familyDesktop?.onOpen?.((id: number) => { if (id) { setOpen(id); setPanel(""); } }); }, []);
 
   const logout = useCallback(() => { void disablePush().catch(() => {}).then(() => sb.auth.signOut()).finally(onLogout); }, [onLogout]);
@@ -33,10 +42,11 @@ export function Home({ me, family, onLogout }: { me: Me; family: string; onLogou
     try {
       const mine = await sb.from("profiles").select("status").eq("id", me.id).maybeSingle();
       if (mine.data && mine.data.status !== "ACTIVE") return logout();
-      let [c, p] = await Promise.all([rpc<Conv[]>("list_conversations"),
-        sb.from("profiles").select("id,display_name").eq("status", "ACTIVE").order("display_name")]);
+      let [c, p, f] = await Promise.all([rpc<Conv[]>("list_conversations"),
+        sb.from("profiles").select("id,username,display_name,avatar,last_seen").eq("status", "ACTIVE").order("display_name"), rpc<Friend[]>("friend_list")]);
       if (!c.some((x) => x.type === "CLOUD")) { await rpc("my_cloud"); c = await rpc<Conv[]>("list_conversations"); }
-      setConvs(c); setPeople((p.data ?? []) as Person[]);
+      for (const x of (p.data ?? []) as Person[]) if (x.avatar) avatars.set(x.id, x.avatar);
+      setConvs(c); setPeople((p.data ?? []) as Person[]); setFriends(f);
       // đánh dấu "đã nhận"
       for (const x of c) if ((x.members?.find((m) => m.id === me.id)?.delivered ?? 0) < x.last_id)
         void rpc("mark_receipt", { conv: x.id, message_id: x.last_id, is_read: false }).catch(() => {});
@@ -67,29 +77,41 @@ export function Home({ me, family, onLogout }: { me: Me; family: string; onLogou
     void (unread ? n.setAppBadge?.(unread) : n.clearAppBadge?.())?.catch(() => {});
   }, [unread]);
   useEffect(() => {
-    let timer = 0, typed = 0;
-    const changed = () => { clearTimeout(timer); timer = window.setTimeout(() => setTick((n) => n + 1), 150); };
+    let timer = 0;
     const db = sb.channel("db");
-    for (const table of ["messages", "members", "profiles"]) db.on("postgres_changes", { event: "*", schema: "public", table }, changed);
+    for (const table of ["messages", "members", "friends"]) db.on("postgres_changes", { event: "*", schema: "public", table }, changed);
     db.subscribe((s) => { setLive(s === "SUBSCRIBED"); if (s === "SUBSCRIBED") changed(); });
-    const room = sb.channel("family", { config: { private: true, presence: { key: me.id } } });
-    room.on("presence", { event: "sync" }, () => setOnline(new Set(Object.keys(room.presenceState()))))
-      .on("broadcast", { event: "typing" }, ({ payload }) => {
-        setTyping(payload as { conv: number; name: string }); clearTimeout(typed); typed = window.setTimeout(() => setTyping(null), 3000);
-      })
-      .subscribe((s) => { if (s === "SUBSCRIBED") void room.track({}); });
-    channel.current = room;
+    const alive = () => { if (document.visibilityState === "visible") void rpc("ping").catch(() => {}); };
+    alive(); const beat = window.setInterval(alive, 60_000);
     const poll = window.setInterval(changed, 60_000); // dự phòng khi realtime bị ngắt
     const visible = () => document.visibilityState === "visible" && changed();
     document.addEventListener("visibilitychange", visible);
-    return () => { clearTimeout(timer); clearInterval(poll); document.removeEventListener("visibilitychange", visible);
-      void sb.removeChannel(db); void sb.removeChannel(room); };
+    return () => { clearTimeout(timer); clearInterval(poll); clearInterval(beat); document.removeEventListener("visibilitychange", visible);
+      void sb.removeChannel(db); };
   }, [me.id]);
 
   const conv = convs.find((c) => c.id === open);
+  const contacts = people.filter((p) => friends.some((f) => f.id === p.id && f.state === "friend"));
+  const invites = friends.filter((f) => f.state === "received").length;
+  const answer = (target: string, accept: boolean) => () => void rpc("friend_answer", { target, accept }).then(changed).catch(tell);
+  function profileActions(p: { id: string; name: string; state: Found["state"] }): Action[] {
+    const talk: Action[] = [
+      { label: "💬 Nhắn tin", run: () => void start({ kind: "DIRECT", member_ids: [p.id] }) },
+      { label: "📞 Gọi thoại", run: () => void callPerson(p.id, false, p.name) },
+      { label: "🎥 Gọi video", run: () => void callPerson(p.id, true, p.name) }];
+    if (p.id === me.id) return [];
+    if (p.state === "friend") return [...talk, { label: "Huỷ kết bạn", danger: true, run: () => confirm("Huỷ kết bạn?") && answer(p.id, false)() }];
+    if (p.state === "received") return [{ label: "✅ Đồng ý kết bạn", run: answer(p.id, true) }, { label: "Từ chối", run: answer(p.id, false) }];
+    if (p.state === "sent") return [{ label: "Thu hồi lời mời", run: answer(p.id, false) }];
+    return [{ label: "➕ Gửi lời mời kết bạn", run: () => void rpc("friend_request", { target: p.id }).then(() => { changed(); alert("Đã gửi lời mời kết bạn"); }).catch(tell) }];
+  }
 
   async function start(args: { kind: string; title?: string; member_ids: string[] }) {
     try { const id = await rpc<number>("create_conversation", { title: null, ...args }); await reload(); setOpen(id); setPanel(""); } catch (e) { tell(e); }
+  }
+
+  async function join(code: string) {
+    const id = await rpc<number>("group_join", { code }); await reload(); setOpen(id); setPanel("");
   }
 
   async function callPerson(peer: string, video: boolean, name: string) {
@@ -109,53 +131,34 @@ export function Home({ me, family, onLogout }: { me: Me; family: string; onLogou
 
   return <div className={"app" + (conv || panel ? " detail" : "")}>
     <div className="rail">
-      <span className="avatar me" title={me.display_name}>{me.display_name[0]}</span>
+      <button className="me-btn" title="Trang cá nhân" aria-label="Trang cá nhân" onClick={() => { setPanel("settings"); setOpen(null); }}><Avatar id={me.id} label={me.display_name} className="me" /></button>
       <button className={panel === "" ? "on" : ""} onClick={() => { setPanel(""); setOpen(null); }} aria-label="Tin nhắn"><Icon name="chat" size={30} /><small>Tin nhắn</small></button>
-      <button className={panel === "new" ? "on" : ""} onClick={() => setPanel("new")} aria-label="Danh bạ"><Icon name="people" size={30} /><small>Danh bạ</small></button>
+      <button className={panel === "new" ? "on" : ""} onClick={() => setPanel("new")} aria-label="Danh bạ"><Icon name="people" size={30} /><small>Danh bạ</small>{invites > 0 && <em>{invites}</em>}</button>
       <button className={open !== null && open === cloudId ? "on" : ""} onClick={() => { if (cloudId) { setOpen(cloudId); setPanel(""); } }} aria-label="My Cloud"><Icon name="cloud" size={30} /><small>My Cloud</small></button>
       <button className={panel === "devices" ? "on" : ""} onClick={() => { setPanel("devices"); setOpen(null); }} aria-label="Máy tính"><Icon name="monitor" size={30} /><small>Máy tính</small></button>
       <button className={"last" + (panel === "settings" ? " on" : "")} onClick={() => { setPanel("settings"); setOpen(null); }} aria-label="Cài đặt"><Icon name="settings" size={30} /><small>Cài đặt</small></button>
     </div>
     <aside>
-      <div className="search"><div className="grow"><b>{family}</b><small>{live ? me.display_name : "Đang kết nối…"}</small></div>
+      <div className="search"><div className="grow"><b>{me.display_name}</b><small>{live ? `@${me.username}` : "Đang kết nối…"}</small></div>
         <button className="head-btn" onClick={() => setPanel("new")} aria-label="Trò chuyện mới"><Icon name="plus" /></button>
         <input type="search" placeholder="Tìm kiếm" value={search} onChange={(e) => setSearch(e.target.value)} /></div>
       <Banners notify />
       <nav>{shown.map((c) => <button key={c.id} className={c.id === open ? "row on" : "row"} onClick={() => { setOpen(c.id); setPanel(""); }}>
-        <span className="avatar">{c.type === "CLOUD" ? "☁️" : c.type === "DIRECT" ? title(c, me.id)[0] : "👪"}
+        <span className="av">{c.type === "DIRECT" ? <Avatar id={c.members?.find((m) => m.id !== me.id)?.id} label={title(c, me.id)} />
+            : <Avatar src={c.avatar} label={c.type === "CLOUD" ? "☁️" : "👥"} />}
           {c.type === "DIRECT" && c.members?.some((m) => m.id !== me.id && online.has(m.id)) && <i />}</span>
         <span className="grow"><span className="name">{title(c, me.id)}</span><span className="preview">{c.preview ?? (c.type === "CLOUD" ? "Lưu ghi chú, ảnh, tệp của riêng bạn" : "Chưa có tin nhắn")}</span></span>
         <span className="meta"><time>{when(c.last_at)}</time>{c.unread > 0 && <em>{c.unread}</em>}</span></button>)}</nav>
     </aside>
     <section className="main">
-      {panel === "settings" ? <Settings me={me} tick={tick} back={() => setPanel("")} onLogout={logout} />
-      : panel === "devices" ? <Devices me={me} back={() => setPanel("")} />
-      : panel === "new" ? <NewChat people={people.filter((p) => p.id !== me.id)} start={start} person={showProfile} back={() => setPanel("")} />
-      : conv ? <Chat key={conv.id} me={me} conv={conv} tick={tick} online={online} back={() => setOpen(null)} person={showProfile} call={(peer, video, name) => void callPerson(peer, video, name)}
-          typing={typing?.conv === conv.id ? typing.name : ""}
-          onTyping={() => void channel.current?.send({ type: "broadcast", event: "typing", payload: { conv: conv.id, name: me.display_name } })} />
+      {panel === "settings" ? <Settings me={me} back={() => setPanel("")} onLogout={logout} />
+      : panel === "devices" ? <Devices me={me} groups={convs.filter((c) => c.type === "GROUP")} back={() => setPanel("")} />
+      : panel === "new" ? <Contacts friends={friends} start={start} person={showProfile} find={find} changed={changed} join={join} back={() => setPanel("")} />
+      : conv ? <Chat key={conv.id} me={me} conv={conv} tick={tick} online={online} back={() => setOpen(null)} person={showProfile} find={find} contacts={contacts} call={(peer, video, name) => void callPerson(peer, video, name)}
+          changed={reload} />
       : <p className="empty">Chọn một cuộc trò chuyện</p>}
     </section>
     {call.view}
-    {profile && <MsgMenu heading={`${profile.name} · ${online.has(profile.id) ? "🟢 Đang hoạt động" : "Ngoại tuyến"} · ✓ Bạn bè (cùng gia đình)`} close={() => setProfile(null)} actions={[
-      { label: "💬 Nhắn riêng", run: () => void start({ kind: "DIRECT", member_ids: [profile.id] }) },
-      { label: "📞 Gọi thoại", run: () => void callPerson(profile.id, false, profile.name) },
-      { label: "🎥 Gọi video", run: () => void callPerson(profile.id, true, profile.name) },
-    ]} />}
+    {profile && <MsgMenu heading={`${profile.name} · ${relation[profile.state]}${online.has(profile.id) ? " · 🟢" : ""}`} close={() => setProfile(null)} actions={profileActions(profile)} />}
   </div>;
-}
-
-function NewChat({ people, start, back, person }: { person: (id: string, name: string) => void; people: Person[]; start: (a: { kind: string; title?: string; member_ids: string[] }) => void; back: () => void }) {
-  const [ids, setIds] = useState<string[]>([]), [name, setName] = useState("");
-  return <div className="page"><div className="bar"><button onClick={back}>←</button><b>Trò chuyện mới</b></div>
-    <div className="scroll">
-      {!people.length && <p>Chưa có thành viên khác. Gửi mã gia đình cho người thân nhé.</p>}
-      {people.map((p) => <div className="item" key={p.id}>
-        <label className="check"><input type="checkbox" checked={ids.includes(p.id)}
-          onChange={(e) => setIds(e.target.checked ? [...ids, p.id] : ids.filter((i) => i !== p.id))} /></label>
-        <button className="peer grow" onClick={() => person(p.id, p.display_name)}>{p.display_name}</button>
-        <button onClick={() => start({ kind: "DIRECT", member_ids: [p.id] })}>Nhắn riêng</button></div>)}
-      {ids.length > 0 && <div className="item"><input placeholder="Tên nhóm" value={name} onChange={(e) => setName(e.target.value)} />
-        <button disabled={!name.trim()} onClick={() => start({ kind: "GROUP", title: name, member_ids: ids })}>Tạo nhóm</button></div>}
-    </div></div>;
 }

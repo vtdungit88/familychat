@@ -18,6 +18,10 @@ const paths = {
   back: "M15 5l-7 7 7 7",
   plus: "M12 5v14M5 12h14",
   stop: "M6 6h12v12H6z",
+  card: "M3 5h18v14H3zM8.500 9a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM5.500 16c.5-1.800 5.500-1.800 6 0M14 10h4M14 14h4",
+  crop: "M7 3v14h14M3 7h14v14",
+  bolt: "M13 3L5 14h6l-1 7 8-11h-6z",
+  more: "M5 12h.5M12 12h.5M19 12h.5",
 };
 export const Icon = ({ name, size = 26 }: { name: keyof typeof paths; size?: number }) =>
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

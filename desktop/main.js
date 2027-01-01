@@ -1,5 +1,5 @@
 // Bản cài trên máy tính: mở FamilyChat trong cửa sổ riêng, bấm X thì thu xuống khay và vẫn nhận tin, cuộc gọi
-const { app, BrowserWindow, Tray, Menu, shell, ipcMain, session, Notification } = require("electron");
+const { app, BrowserWindow, Tray, Menu, shell, ipcMain, session, Notification, desktopCapturer } = require("electron");
 const path = require("path");
 const fs = require("fs");
 const agent = require("./agent");
@@ -50,9 +50,14 @@ else {
   app.on("before-quit", () => { quitting = true; });
   app.whenReady().then(() => {
     // chỉ trang FamilyChat được dùng micro, camera, thông báo
-    const allowed = ["media", "notifications", "geolocation", "clipboard-sanitized-write"];
+    const allowed = ["media", "notifications", "geolocation", "clipboard-sanitized-write", "display-capture"];
     session.defaultSession.setPermissionRequestHandler((wc, permission, done, details) =>
       done(allowed.includes(permission) && new URL(details.requestingUrl || wc.getURL()).origin === ORIGIN));
+    // nút "Chụp màn hình": chỉ trang FamilyChat, và trang luôn cho xem trước rồi mới gửi
+    session.defaultSession.setDisplayMediaRequestHandler((request, done) => {
+      if (new URL(request.securityOrigin).origin !== ORIGIN || !request.userGesture) return done({});
+      desktopCapturer.getSources({ types: ["screen"] }).then((s) => done(s[0] ? { video: s[0] } : {}), () => done({}));
+    });
     const first = path.join(app.getPath("userData"), "installed");
     if (app.isPackaged && !fs.existsSync(first)) { setAutoStart(true); fs.writeFileSync(first, "1"); }
     createWindow();
@@ -65,7 +70,7 @@ else {
     const menu = () => Menu.buildFromTemplate(agent.managed() ? [
       ...update(),
       { label: "Mở FamilyChat", click: show },
-      { label: "Máy này đang được gia đình quản lý", enabled: false },
+      { label: "Máy này đang được quản lý", enabled: false },
       { label: "Xem đang ghi lại những gì", click: agent.explain },
       { type: "separator" },
       agent.guarded() ? { label: "Tắt chống gỡ (cần mật khẩu quản trị)", click: () => agent.protect("off") }

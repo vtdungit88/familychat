@@ -32,7 +32,7 @@ exports.start = (win, show, changed) => {
     autoUpdater.autoInstallOnAppQuit = !agent.guarded();
     if (!ready || installing) return;
     if (agent.guarded()) {
-      if (!told) { told = true; notify("Có bản cập nhật FamilyChat", "Nhờ bố mẹ bấm chuột phải biểu tượng ở khay, chọn Cập nhật ngay.", show); }
+      if (!told) { told = true; notify("Có bản cập nhật FamilyChat", "Nhờ người quản lý: bấm chuột phải biểu tượng ở khay, chọn Cập nhật ngay.", show); }
     } else if (!agent.locked() && !win.webContents.isCurrentlyAudible() && (!win.isVisible() || powerMonitor.getSystemIdleTime() > 600)) install();
   }, 60000);
 };

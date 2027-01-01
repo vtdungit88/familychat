@@ -1,12 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { sb, rpc, messages, newId, tell, type Conv, type Me, type Msg } from "./api";
+import type { RealtimeChannel } from "@supabase/supabase-js";
+import { sb, rpc, messages, newId, tell, type Conv, type Me, type Msg, type Person } from "./api";
 import { title } from "./Home";
 import { Composer } from "./Composer";
 import { Icon } from "./Icon";
 import { ask } from "./ask";
 import { MsgMenu, type Action } from "./MsgMenu";
 import { isDesktopApp } from "./device";
-import { renameGroup, deleteGroup } from "./groups";
+import { GroupPanel } from "./GroupPanel";
+import { Avatar } from "./Avatar";
 
 // biến đường link thành liên kết bấm được
 const linkify = (text: string) => text.split(/(https?:\/\/[^\s]+)/g).map((p, i) => i % 2 ? <a key={i} href={p} target="_blank" rel="noreferrer noopener">{p}</a> : p);
@@ -17,17 +19,25 @@ const merge = (a: Msg[], b: Msg[]) => [...new Map([...a, ...b].map((m) => [m.id,
 const colors = ["#0a58ca", "#b4235a", "#0f766e", "#9a3412", "#6d28d9", "#166534", "#a21caf", "#b91c1c"];
 const nameColor = (id: string) => colors[[...id].reduce((n, x) => n + x.charCodeAt(0), 0) % colors.length];
 
-export function Chat({ me, conv, tick, typing, onTyping, online, back, call, person }: { me: Me; conv: Conv; tick: number; typing: string; person: (id: string, name: string) => void;
-  onTyping: () => void; online: Set<string>; back: () => void; call: (peer: string, video: boolean, name: string) => void }) {
+const REACTS = ["❤️", "👍", "😂", "😮", "😢", "😡"];
+const CARD = /^📇 Danh thiếp: (.{1,50}) \(@([a-z0-9._-]{3,30})\)$/;
+const short = (m: Msg) => m.deleted_at ? "Tin nhắn đã thu hồi" : m.body?.slice(0, 100) ?? `📎 ${m.files[0]?.name ?? "Tệp đính kèm"}`;
+
+export function Chat({ me, conv, tick, online, back, call, person, find, contacts, changed }: { me: Me; conv: Conv; tick: number; online: Set<string>; back: () => void;
+  person: (id: string, name: string) => void; find: (username: string) => Promise<void>; contacts: Person[]; changed: () => void;
+  call: (peer: string, video: boolean, name: string) => void }) {
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [text, setText] = useState("");
   const [more, setMore] = useState(false);
   const [sending, setSending] = useState(false);
   const [callKind, setCallKind] = useState<"" | "voice" | "video">("");
   const [menu, setMenu] = useState<Msg | null>(null);
+  const [reply, setReply] = useState<Msg | null>(null);
+  const [quotes, setQuotes] = useState<Record<number, Msg>>({});
   const cloud = conv.type === "CLOUD";
-  const [groupMenu, setGroupMenu] = useState(false), [failed, setFailed] = useState("");
-  const isAdmin = me.role !== "MEMBER", isGroup = conv.type === "GROUP" || conv.type === "FAMILY";
+  const [info, setInfo] = useState(false), [failed, setFailed] = useState(""), [typing, setTyping] = useState("");
+  const room = useRef<RealtimeChannel | null>(null);
+  const isGroup = conv.type === "GROUP";
   const box = useRef<HTMLDivElement>(null), stick = useRef(true), lastTyped = useRef(0), pendingId = useRef(newId());
 
   const load = () => messages(conv.id).then((r) => {
@@ -36,6 +46,34 @@ export function Chat({ me, conv, tick, typing, onTyping, online, back, call, per
     setMore((x) => x || r.length === 30); setFailed("");
   }).catch((e: Error) => setFailed(e.message));
   useEffect(() => { void load(); }, [conv.id, tick]);
+
+  // tin được trả lời nằm ngoài phần đã tải thì lấy riêng
+  useEffect(() => {
+    const missing = msgs.flatMap((m) => m.reply_to && !quotes[m.reply_to] && !msgs.some((x) => x.id === m.reply_to) ? [m.reply_to] : []);
+    if (missing.length) void sb.from("messages").select("*, sender:profiles!messages_sender_id_fkey(display_name), files(*)").in("id", missing)
+      .then((r) => r.data?.length && setQuotes((q) => ({ ...q, ...Object.fromEntries((r.data as Msg[]).map((m) => [m.id, m])) })));
+  }, [msgs]);
+  const quoted = (id: number) => msgs.find((x) => x.id === id) ?? quotes[id];
+  function react(m: Msg, emoji: string) {
+    void rpc("react", { message_id: m.id, emoji }).then(() => {
+      setMsgs((all) => all.map((x) => {
+        if (x.id !== m.id) return x;
+        const had = x.reactions.some((r) => r.user_id === me.id && r.emoji === emoji);
+        return { ...x, reactions: [...x.reactions.filter((r) => r.user_id !== me.id), ...(had ? [] : [{ user_id: me.id, emoji }])] };
+      }));
+    }).catch(tell);
+  }
+  // "đang nhập…": kênh riêng của từng cuộc trò chuyện, chỉ thành viên nghe được
+  useEffect(() => {
+    if (cloud) return;
+    let timer = 0;
+    const c = sb.channel(`conv:${conv.id}`, { config: { private: true } });
+    c.on("broadcast", { event: "typing" }, ({ payload }) => {
+      setTyping(String(payload.name)); clearTimeout(timer); timer = window.setTimeout(() => setTyping(""), 3000);
+    }).subscribe();
+    room.current = c;
+    return () => { clearTimeout(timer); room.current = null; void sb.removeChannel(c); };
+  }, [conv.id]);
 
   const last = msgs.at(-1)?.id ?? 0;
   useLayoutEffect(() => { if (stick.current && box.current) box.current.scrollTop = box.current.scrollHeight; }, [last]);
@@ -50,8 +88,8 @@ export function Chat({ me, conv, tick, typing, onTyping, online, back, call, per
     if (!body || sending) return;
     setSending(true);
     try {
-      await rpc("send_message", { conv: conv.id, body, client_id: pendingId.current }); // gửi lại cùng mã thì không bị nhân đôi
-      pendingId.current = newId(); stick.current = true; setText(""); await load();
+      await rpc("send_message", { conv: conv.id, body, client_id: pendingId.current, reply_to: reply?.id }); // gửi lại cùng mã thì không bị nhân đôi
+      pendingId.current = newId(); stick.current = true; setText(""); setReply(null); await load();
     } catch (e) { tell(e); }
     setSending(false);
   }
@@ -83,6 +121,7 @@ export function Chat({ me, conv, tick, typing, onTyping, online, back, call, per
   function actions(m: Msg): Action[] {
     const own = m.sender_id === me.id, live = !m.deleted_at, f = m.files[0];
     const list: Action[] = [];
+    if (live) list.push({ label: "💬 Trả lời", run: () => setReply(m) });
     if (live && m.body !== null) list.push({ label: "📋 Sao chép", run: () => void navigator.clipboard.writeText(m.body!).catch(tell) });
     if (live && f) list.push({ label: "⬇️ Mở / tải tệp", run: () => void sb.storage.from("files").createSignedUrl(f.path, 600, { download: f.name })
       .then((r) => r.data ? window.location.assign(r.data.signedUrl) : tell(new Error("Tệp đã hết hạn"))) });
@@ -110,13 +149,15 @@ export function Chat({ me, conv, tick, typing, onTyping, online, back, call, per
 
   return <div className="page">
     <div className="bar chat-head"><button className="back" onClick={back} aria-label="Quay lại"><Icon name="back" /></button>
-      <span className="avatar">{cloud ? "☁️" : conv.type === "DIRECT" ? title(conv, me.id)[0] : "👪"}</span>
+      {conv.type === "DIRECT" ? <Avatar id={other?.id} label={title(conv, me.id)} />
+        : isGroup ? <button className="me-btn" title="Thông tin nhóm" aria-label="Thông tin nhóm" onClick={() => setInfo(true)}><Avatar src={conv.avatar} label="👥" /></button>
+        : <Avatar label="☁️" />}
       <div className="grow">{conv.type === "DIRECT" ? <button className="peer" onClick={() => conv.members?.filter((x) => x.id !== me.id).forEach((x) => person(x.id, x.name))}>{title(conv, me.id)}</button> : <b>{title(conv, me.id)}</b>}<small>{cloud ? "Chỉ mình bạn thấy · tệp được giữ lâu dài" : typing ? `${typing} đang nhập…`
         : conv.type === "DIRECT" ? (other && online.has(other.id) ? "Đang hoạt động" : "Không hoạt động") : `${conv.members?.length} thành viên`}</small></div>
       {!cloud && (["voice", "video"] as const).map((k) => <button key={k} className="head-btn" aria-label={k === "voice" ? "Gọi thoại" : "Gọi video"} title={k === "voice" ? "Gọi thoại" : "Gọi video"}
         onClick={() => conv.type === "DIRECT" && other ? call(other.id, k === "video", other.name) : setCallKind(callKind === k ? "" : k)}>
         <Icon name={k === "voice" ? "phone" : "video"} /></button>)}
-      {(conv.type === "GROUP" || (conv.type === "FAMILY" && isAdmin)) && <button className="head-btn" aria-label="Tuỳ chọn nhóm" title="Tuỳ chọn nhóm" onClick={() => setGroupMenu(true)}>⋯</button>}
+      {isGroup && <button className="head-btn" aria-label="Thông tin nhóm" title="Thông tin nhóm" onClick={() => setInfo(true)}>⋯</button>}
     </div>
     {callKind && <div className="call-pick"><b>{callKind === "video" ? "Gọi video cho ai?" : "Gọi thoại cho ai?"}</b>
       {conv.members?.filter((m) => m.id !== me.id).map((m) =>
@@ -125,24 +166,38 @@ export function Chat({ me, conv, tick, typing, onTyping, online, back, call, per
     <div className="scroll msgs" ref={box} onScroll={(e) => { const b = e.currentTarget; stick.current = b.scrollHeight - b.scrollTop - b.clientHeight < 80; }}>
       {failed && <p className="system error">Không tải được tin nhắn: {failed} <button className="link" onClick={() => void load()}>Thử lại</button></p>}
       {more && <button className="link" onClick={() => older().catch(tell)}>Xem tin cũ hơn</button>}
-      {msgs.map((m) => m.system ? <p key={m.id} className="system">{m.body}</p> :
-        <div key={m.id} className={m.sender_id === me.id ? "msg mine" : "msg"} onClick={open(m)} onContextMenu={open(m)}>
-          {m.sender_id !== me.id && conv.type !== "DIRECT" && <button className="sender" style={{ color: nameColor(m.sender_id) }}
-            onClick={() => person(m.sender_id, m.sender?.display_name ?? "Thành viên")}>{m.sender?.display_name}</button>}
-          {m.deleted_at ? <i className="recalled">Tin nhắn đã thu hồi</i> : m.files[0] ? <Attachment f={m.files[0]} /> : <span className={isSticker(m.body ?? "") ? "sticker" : "text"}>{linkify(m.body ?? "")}</span>}
-          <time>{new Date(m.created_at).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })}
-            {m.edited_at && " · đã sửa"}{!cloud && m.id === mine && ` · ${status(m)}`}</time>
-        </div>)}
+      {msgs.map((m) => {
+        if (m.system) return <p key={m.id} className="system">{m.body}</p>;
+        const own = m.sender_id === me.id, q = m.reply_to ? quoted(m.reply_to) : undefined, card = !m.deleted_at && m.body?.match(CARD);
+        return <div key={m.id} className={own ? "line mine" : "line"}>
+          {!own && <button className="me-btn" aria-label={m.sender?.display_name} onClick={() => person(m.sender_id, m.sender?.display_name ?? "Thành viên")}>
+            <Avatar id={m.sender_id} label={m.sender?.display_name ?? "?"} className="small" /></button>}
+          <div className={own ? "msg mine" : "msg"} onClick={open(m)} onContextMenu={open(m)}>
+            {!own && conv.type !== "DIRECT" && <button className="sender" style={{ color: nameColor(m.sender_id) }}
+              onClick={() => person(m.sender_id, m.sender?.display_name ?? "Thành viên")}>{m.sender?.display_name}</button>}
+            {!m.deleted_at && q && <span className="quote"><b>{q.sender?.display_name}</b>{short(q)}</span>}
+            {m.deleted_at ? <i className="recalled">Tin nhắn đã thu hồi</i> : m.files[0] ? <Attachment f={m.files[0]} />
+              : card ? <span className="vcard"><b>📇 {card[1]}</b><small>@{card[2]}</small>
+                <button onClick={() => void find(card[2]).catch(tell)}>Xem / Kết bạn</button></span>
+              : <span className={isSticker(m.body ?? "") ? "sticker" : "text"}>{linkify(m.body ?? "")}</span>}
+            <time>{new Date(m.created_at).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })}
+              {m.edited_at && " · đã sửa"}{!cloud && m.id === mine && ` · ${status(m)}`}</time>
+            {!m.deleted_at && !cloud && <div className="reacts">
+              {REACTS.filter((e) => m.reactions.some((r) => r.emoji === e)).map((e) =>
+                <button key={e} className={m.reactions.some((r) => r.user_id === me.id && r.emoji === e) ? "on" : ""} aria-label={`Cảm xúc ${e}`}
+                  onClick={() => react(m, e)}>{e} {m.reactions.filter((r) => r.emoji === e).length}</button>)}
+              <button className="add" aria-label="Thích" title="Thích (bấm vào tin để chọn cảm xúc khác)" onClick={() => react(m, "👍")}>👍</button></div>}
+          </div></div>;
+      })}
     </div>
-    {menu && <MsgMenu heading={menu.deleted_at ? "Tin nhắn đã thu hồi" : menu.body?.slice(0, 80) ?? menu.files[0]?.name ?? ""} actions={actions(menu)} close={() => setMenu(null)} />}
-    {groupMenu && isGroup && <MsgMenu heading={title(conv, me.id)} close={() => setGroupMenu(false)} actions={[
-      ...(isAdmin ? [{ label: "✏️ Đổi tên nhóm", run: () => void renameGroup(conv.id, conv.title!).then(load) }] : []),
-      ...(conv.type === "GROUP" ? [{ label: "🚪 Rời nhóm", run: () => confirm("Rời nhóm này?") && void rpc("leave_group", { conv: conv.id }).then(back).catch(tell) }] : []),
-      ...(conv.type === "GROUP" && isAdmin ? [{ label: "🗑️ Xoá nhóm", danger: true, run: () => void deleteGroup(conv.id, conv.title!).then((ok) => ok && back()) }] : []),
-    ]} />}
-    <Composer text={text} busy={sending} onSend={send} onQuick={quick} onFiles={upload}
+    {menu && <MsgMenu top={!menu.deleted_at && !cloud ? <div className="react-row">{REACTS.map((e) =>
+      <button key={e} aria-label={`Thả ${e}`} onClick={() => { setMenu(null); react(menu, e); }}>{e}</button>)}</div> : undefined} heading={menu.deleted_at ? "Tin nhắn đã thu hồi" : menu.body?.slice(0, 80) ?? menu.files[0]?.name ?? ""} actions={actions(menu)} close={() => setMenu(null)} />}
+    {info && isGroup && <GroupPanel me={me} conv={conv} contacts={contacts} online={online} person={person} changed={changed} left={back} close={() => setInfo(false)} />}
+    {reply && <div className="reply-bar"><span className="quote grow"><b>Trả lời {reply.sender?.display_name}</b>{short(reply)}</span>
+      <button aria-label="Bỏ trả lời" onClick={() => setReply(null)}>✕</button></div>}
+    <Composer to={title(conv, me.id)} contacts={contacts} text={text} busy={sending} onSend={send} onQuick={quick} onFiles={upload}
       setText={(v) => { setText(v); pendingId.current = newId(); }}
-      onTyping={() => { if (Date.now() - lastTyped.current > 2000) { lastTyped.current = Date.now(); onTyping(); } }} />
+      onTyping={() => { if (Date.now() - lastTyped.current > 2000) { lastTyped.current = Date.now(); void room.current?.send({ type: "broadcast", event: "typing", payload: { name: me.display_name } }); } }} />
   </div>;
 }
 
