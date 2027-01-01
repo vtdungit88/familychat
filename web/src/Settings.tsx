@@ -1,15 +1,15 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { sb, rpc, email, tell, type Me } from "./api";
 import { enablePush, install, installed, isDesktopApp, isWindows, desktopDownload } from "./device";
 import { ask } from "./ask";
 import { Avatar, avatars, pickImage, shrink } from "./Avatar";
 import { SystemAdmin } from "./SystemAdmin";
 import { passwordRule, strong } from "./password";
+import { useAppVersion, webBuild } from "./Version";
 
 export function Settings({ me, back, onLogout }: { me: Me; back: () => void; onLogout: () => void }) {
-  const [version, setVersion] = useState("");
+  const version = useAppVersion();
   const [name, setName] = useState(me.display_name), [photo, setPhoto] = useState(avatars.get(me.id) ?? me.avatar);
-  useEffect(() => { void (window as any).familyDesktop?.version?.().then(setVersion); }, []);
 
   async function changePhoto() {
     const file = await pickImage(); if (!file) return;
@@ -35,7 +35,8 @@ export function Settings({ me, back, onLogout }: { me: Me; back: () => void; onL
 
   return <div className="page"><div className="bar"><button onClick={back}>←</button><b>Cài đặt</b></div><div className="scroll">
     <div className="profile"><button className="me-btn" onClick={() => void changePhoto()} aria-label="Đổi ảnh đại diện"><Avatar src={photo} label={name} className="big" /></button>
-      <div><b>{name}</b><small>@{me.username}{me.super && " · Quản trị hệ thống"}{version && ` · bản Windows ${version}`}</small></div></div>
+      <div><b>{name}</b><small>@{me.username}{me.super && " · Quản trị hệ thống"}</small>
+        <small>Phiên bản web {webBuild}{version && ` · bản cài Windows ${version}`}</small></div></div>
     <div className="actions">
       {!installed() && <button onClick={() => void install()}>📲 Cài ứng dụng</button>}
       {!isDesktopApp && <button onClick={() => enablePush(true).then(() => alert("Đã bật thông báo trên thiết bị này")).catch(tell)}>🔔 Bật thông báo</button>}

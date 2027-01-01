@@ -8,6 +8,7 @@ import { Icon } from "./Icon";
 import { Banners } from "./Banners";
 import { beep, disablePush, isDesktopApp, showWindow } from "./device";
 import { useBack } from "./mobile";
+import { VersionTag } from "./Version";
 import { MsgMenu, type Action } from "./MsgMenu";
 import { Avatar, avatars } from "./Avatar";
 import { Contacts, relation, type Found } from "./Contacts";
@@ -139,7 +140,7 @@ export function Home({ me, onLogout }: { me: Me; onLogout: () => void }) {
       <button className={panel === "new" ? "on" : ""} onClick={() => setPanel("new")} aria-label="Danh bạ"><Icon name="people" size={30} /><small>Danh bạ</small>{invites > 0 && <em>{invites}</em>}</button>
       <button className={open !== null && open === cloudId ? "on" : ""} onClick={() => { if (cloudId) { setOpen(cloudId); setPanel(""); } }} aria-label="My Cloud"><Icon name="cloud" size={30} /><small>My Cloud</small></button>
       <button className={panel === "devices" ? "on" : ""} onClick={() => { setPanel("devices"); setOpen(null); }} aria-label="Máy tính"><Icon name="monitor" size={30} /><small>Máy tính</small></button>
-      <button className={"last" + (panel === "settings" ? " on" : "")} onClick={() => { setPanel("settings"); setOpen(null); }} aria-label="Cài đặt"><Icon name="settings" size={30} /><small>Cài đặt</small></button>
+      <button className={"last" + (panel === "settings" ? " on" : "")} onClick={() => { setPanel("settings"); setOpen(null); }} aria-label="Cài đặt"><Icon name="settings" size={30} /><small>Cài đặt</small><VersionTag /></button>
     </div>
     <aside>
       <div className="search"><div className="grow"><b>{me.display_name}</b><small>{live ? `@${me.username}` : "Đang kết nối…"}</small></div>
