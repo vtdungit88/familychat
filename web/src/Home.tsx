@@ -136,16 +136,18 @@ export function Home({ me, onLogout }: { me: Me; onLogout: () => void }) {
       : d.toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" });
   };
   const cloudId = convs.find((c) => c.type === "CLOUD")?.id;
+  // mục đang chọn trên thanh menu: chỉ một mục được làm nổi
+  const tab = panel === "new" || panel === "settings" || panel === "devices" ? panel : !panel && open !== null && open === cloudId ? "cloud" : "chat";
   const shown = convs.filter((c) => title(c, me.id).toLowerCase().includes(search.trim().toLowerCase()));
 
-  return <div ref={app} className={"app" + (conv || panel ? " detail" : "")}>
+  return <div ref={app} className={"app" + (conv || panel ? " detail" : "") + (tab !== "chat" ? " tab" : "")}>
     <div className="rail">
       <button className="me-btn" title="Trang cá nhân" aria-label="Trang cá nhân" onClick={() => { setPanel("settings"); setOpen(null); }}><Avatar id={me.id} label={me.display_name} className="me" /></button>
-      <button className={panel === "" || panel === "news" ? "on" : ""} onClick={() => { setPanel(""); setOpen(null); }} aria-label="Tin nhắn"><Icon name="chat" size={30} /><small>Tin nhắn</small></button>
-      <button className={panel === "new" ? "on" : ""} onClick={() => setPanel("new")} aria-label="Danh bạ"><Icon name="people" size={30} /><small>Danh bạ</small>{invites > 0 && <em>{invites}</em>}</button>
-      <button className={open !== null && open === cloudId ? "on" : ""} onClick={() => { if (cloudId) { setOpen(cloudId); setPanel(""); } }} aria-label="My Cloud"><Icon name="cloud" size={30} /><small>My Cloud</small></button>
-      <button className={panel === "devices" ? "on" : ""} onClick={() => { setPanel("devices"); setOpen(null); }} aria-label="Máy tính"><Icon name="monitor" size={30} /><small>Máy tính</small></button>
-      <button className={"last" + (panel === "settings" ? " on" : "")} onClick={() => { setPanel("settings"); setOpen(null); }} aria-label="Cài đặt"><Icon name="settings" size={30} /><small>Cài đặt</small><VersionTag /></button>
+      <button className={tab === "chat" ? "on" : ""} onClick={() => { setPanel(""); setOpen(null); }} aria-label="Tin nhắn"><Icon name="chat" size={30} /><small>Tin nhắn</small>{unread + news.unread > 0 && <em>{unread + news.unread}</em>}</button>
+      <button className={tab === "new" ? "on" : ""} onClick={() => { setPanel("new"); setOpen(null); }} aria-label="Danh bạ"><Icon name="people" size={30} /><small>Danh bạ</small>{invites > 0 && <em>{invites}</em>}</button>
+      <button className={tab === "cloud" ? "on" : ""} onClick={() => { if (cloudId) { setOpen(cloudId); setPanel(""); } }} aria-label="My Cloud"><Icon name="cloud" size={30} /><small>My Cloud</small></button>
+      <button className={tab === "devices" ? "on" : ""} onClick={() => { setPanel("devices"); setOpen(null); }} aria-label="Máy tính"><Icon name="monitor" size={30} /><small>Máy tính</small></button>
+      <button className={"last" + (tab === "settings" ? " on" : "")} onClick={() => { setPanel("settings"); setOpen(null); }} aria-label="Cài đặt"><Icon name="settings" size={30} /><small>Cài đặt</small><VersionTag /></button>
     </div>
     <aside>
       <div className="search"><div className="grow"><b>{me.display_name}</b><small>{live ? `@${me.username}` : "Đang kết nối…"}</small></div>
