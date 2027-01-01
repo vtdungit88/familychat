@@ -1,9 +1,9 @@
 // Khung ứng dụng ngoại tuyến + thông báo đẩy. Không lưu tin nhắn hay ảnh.
-const CACHE = "fc-shell-v4";
+const CACHE = "fc-shell-v5";
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.add("./"))); self.skipWaiting(); });
 self.addEventListener("activate", (e) => e.waitUntil(clients.claim()));
 self.addEventListener("fetch", (e) => {
-  if (e.request.mode === "navigate") e.respondWith(fetch(e.request).catch(() => caches.match("./")));
+  if (e.request.mode === "navigate") /* luôn hỏi máy chủ, không dùng trang lưu đệm cũ */ e.respondWith(fetch(e.request.url, { cache: "no-cache" }).catch(() => caches.match("./")));
 });
 self.addEventListener("push", (e) => {
   const d = e.data?.json() ?? {};

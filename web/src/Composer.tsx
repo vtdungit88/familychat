@@ -69,7 +69,7 @@ export function Composer({ to, contacts, text, setText, busy, onSend, onQuick, o
   const tool = (label: string, icon: string, run: () => void, on = false) =>
     <button title={label} aria-label={label} className={on ? "on" : ""} onClick={run}><Icon name={icon as never} /></button>;
 
-  return <div className="composer">
+  return <div className="composer" data-busy={busy || recording || undefined}>
     <div className="tools-bar">
       {tool("Nhãn dán", "sticker", toggle("sticker"), panel === "sticker")}
       <label title="Gửi ảnh hoặc video" aria-label="Gửi ảnh hoặc video"><Icon name="image" /><input type="file" accept="image/*,video/*" multiple hidden onChange={pick} /></label>
