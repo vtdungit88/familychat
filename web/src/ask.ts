@@ -1,5 +1,7 @@
 // Hộp nhập thay cho prompt() (bản cài trên máy tính không hỗ trợ prompt)
 export function ask(label: string, value = "", type: "text" | "password" = "text") {
+  // iPhone đời rất cũ chưa có hộp thoại <dialog>
+  if (!window.HTMLDialogElement) return Promise.resolve(window.prompt(label, value));
   return new Promise<string | null>((done) => {
     const d = document.createElement("dialog"); d.className = "ask";
     const form = document.createElement("form"); form.method = "dialog";

@@ -7,6 +7,7 @@ import { useCall } from "./Call";
 import { Icon } from "./Icon";
 import { Banners } from "./Banners";
 import { beep, disablePush, isDesktopApp, showWindow } from "./device";
+import { useBack } from "./mobile";
 import { MsgMenu, type Action } from "./MsgMenu";
 import { Avatar, avatars } from "./Avatar";
 import { Contacts, relation, type Found } from "./Contacts";
@@ -91,6 +92,8 @@ export function Home({ me, onLogout }: { me: Me; onLogout: () => void }) {
   }, [me.id]);
 
   const conv = convs.find((c) => c.id === open);
+  const app = useRef<HTMLDivElement>(null);
+  useBack(app, !!(conv || panel), () => { setOpen(null); setPanel(""); });
   const contacts = people.filter((p) => friends.some((f) => f.id === p.id && f.state === "friend"));
   const invites = friends.filter((f) => f.state === "received").length;
   const answer = (target: string, accept: boolean) => () => void rpc("friend_answer", { target, accept }).then(changed).catch(tell);
@@ -129,7 +132,7 @@ export function Home({ me, onLogout }: { me: Me; onLogout: () => void }) {
   const cloudId = convs.find((c) => c.type === "CLOUD")?.id;
   const shown = convs.filter((c) => title(c, me.id).toLowerCase().includes(search.trim().toLowerCase()));
 
-  return <div className={"app" + (conv || panel ? " detail" : "")}>
+  return <div ref={app} className={"app" + (conv || panel ? " detail" : "")}>
     <div className="rail">
       <button className="me-btn" title="Trang cá nhân" aria-label="Trang cá nhân" onClick={() => { setPanel("settings"); setOpen(null); }}><Avatar id={me.id} label={me.display_name} className="me" /></button>
       <button className={panel === "" ? "on" : ""} onClick={() => { setPanel(""); setOpen(null); }} aria-label="Tin nhắn"><Icon name="chat" size={30} /><small>Tin nhắn</small></button>

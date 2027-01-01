@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { sb, rpc, messages, newId, tell, type Conv, type Me, type Msg, type Person } from "./api";
 import { title } from "./Home";
@@ -42,7 +42,7 @@ export function Chat({ me, conv, tick, online, back, call, person, find, contact
 
   const load = () => messages(conv.id).then((r) => {
     // giữ phần tin cũ đã tải, thay phần mới nhất
-    setMsgs((all) => all.length && r.length && all.at(-1)!.id >= r[0].id ? merge(all, r) : r);
+    setMsgs((all) => all.length && r.length && all[all.length - 1].id >= r[0].id ? merge(all, r) : r);
     setMore((x) => x || r.length === 30); setFailed("");
   }).catch((e: Error) => setFailed(e.message));
   useEffect(() => { void load(); }, [conv.id, tick]);
@@ -75,7 +75,12 @@ export function Chat({ me, conv, tick, online, back, call, person, find, contact
     return () => { clearTimeout(timer); room.current = null; void sb.removeChannel(c); };
   }, [conv.id]);
 
-  const last = msgs.at(-1)?.id ?? 0;
+  useEffect(() => {
+    const stay = () => requestAnimationFrame(() => { if (stick.current && box.current) box.current.scrollTop = box.current.scrollHeight; });
+    window.visualViewport?.addEventListener("resize", stay);
+    return () => window.visualViewport?.removeEventListener("resize", stay);
+  }, []);
+  const last = msgs[msgs.length - 1]?.id ?? 0;
   useLayoutEffect(() => { if (stick.current && box.current) box.current.scrollTop = box.current.scrollHeight; }, [last]);
   useEffect(() => {
     const read = () => { if (last && document.visibilityState === "visible" && (!isDesktopApp || document.hasFocus())) void rpc("mark_receipt", { conv: conv.id, message_id: last, is_read: true }).catch(() => {}); };
@@ -144,29 +149,11 @@ export function Chat({ me, conv, tick, online, back, call, person, find, contact
     if (read.length) return conv.type === "DIRECT" ? "Đã xem" : `Đã xem: ${read.map((x) => x.name).join(", ")}`;
     return others.some((x) => x.delivered >= m.id) ? "Đã nhận" : "Đã gửi";
   };
-  const mine = msgs.filter((m) => m.sender_id === me.id && !m.system).at(-1)?.id;
+  const mine = [...msgs].reverse().find((m) => m.sender_id === me.id && !m.system)?.id;
   const other = conv.members?.find((m) => m.id !== me.id);
 
-  return <div className="page">
-    <div className="bar chat-head"><button className="back" onClick={back} aria-label="Quay lại"><Icon name="back" /></button>
-      {conv.type === "DIRECT" ? <Avatar id={other?.id} label={title(conv, me.id)} />
-        : isGroup ? <button className="me-btn" title="Thông tin nhóm" aria-label="Thông tin nhóm" onClick={() => setInfo(true)}><Avatar src={conv.avatar} label="👥" /></button>
-        : <Avatar label="☁️" />}
-      <div className="grow">{conv.type === "DIRECT" ? <button className="peer" onClick={() => conv.members?.filter((x) => x.id !== me.id).forEach((x) => person(x.id, x.name))}>{title(conv, me.id)}</button> : <b>{title(conv, me.id)}</b>}<small>{cloud ? "Chỉ mình bạn thấy · tệp được giữ lâu dài" : typing ? `${typing} đang nhập…`
-        : conv.type === "DIRECT" ? (other && online.has(other.id) ? "Đang hoạt động" : "Không hoạt động") : `${conv.members?.length} thành viên`}</small></div>
-      {!cloud && (["voice", "video"] as const).map((k) => <button key={k} className="head-btn" aria-label={k === "voice" ? "Gọi thoại" : "Gọi video"} title={k === "voice" ? "Gọi thoại" : "Gọi video"}
-        onClick={() => conv.type === "DIRECT" && other ? call(other.id, k === "video", other.name) : setCallKind(callKind === k ? "" : k)}>
-        <Icon name={k === "voice" ? "phone" : "video"} /></button>)}
-      {isGroup && <button className="head-btn" aria-label="Thông tin nhóm" title="Thông tin nhóm" onClick={() => setInfo(true)}>⋯</button>}
-    </div>
-    {callKind && <div className="call-pick"><b>{callKind === "video" ? "Gọi video cho ai?" : "Gọi thoại cho ai?"}</b>
-      {conv.members?.filter((m) => m.id !== me.id).map((m) =>
-        <button key={m.id} onClick={() => { call(m.id, callKind === "video", m.name); setCallKind(""); }}>{m.name}{online.has(m.id) ? " 🟢" : ""}</button>)}
-      {(conv.members?.length ?? 0) < 2 && <span>Chưa có thành viên khác để gọi.</span>}</div>}
-    <div className="scroll msgs" ref={box} onScroll={(e) => { const b = e.currentTarget; stick.current = b.scrollHeight - b.scrollTop - b.clientHeight < 80; }}>
-      {failed && <p className="system error">Không tải được tin nhắn: {failed} <button className="link" onClick={() => void load()}>Thử lại</button></p>}
-      {more && <button className="link" onClick={() => older().catch(tell)}>Xem tin cũ hơn</button>}
-      {msgs.map((m) => {
+  // gõ chữ không vẽ lại toàn bộ tin nhắn (điện thoại đời cũ bị khựng nếu vẽ lại)
+  const list = useMemo(() => msgs.map((m) => {
         if (m.system) return <p key={m.id} className="system">{m.body}</p>;
         const own = m.sender_id === me.id, q = m.reply_to ? quoted(m.reply_to) : undefined, card = !m.deleted_at && m.body?.match(CARD);
         return <div key={m.id} className={own ? "line mine" : "line"}>
@@ -188,7 +175,28 @@ export function Chat({ me, conv, tick, online, back, call, person, find, contact
                   onClick={() => react(m, e)}>{e} {m.reactions.filter((r) => r.emoji === e).length}</button>)}
               <button className="add" aria-label="Thích" title="Thích (bấm vào tin để chọn cảm xúc khác)" onClick={() => react(m, "👍")}>👍</button></div>}
           </div></div>;
-      })}
+      }), [msgs, quotes, conv, person, find]);
+
+  return <div className="page">
+    <div className="bar chat-head"><button className="back" onClick={back} aria-label="Quay lại"><Icon name="back" /></button>
+      {conv.type === "DIRECT" ? <Avatar id={other?.id} label={title(conv, me.id)} />
+        : isGroup ? <button className="me-btn" title="Thông tin nhóm" aria-label="Thông tin nhóm" onClick={() => setInfo(true)}><Avatar src={conv.avatar} label="👥" /></button>
+        : <Avatar label="☁️" />}
+      <div className="grow">{conv.type === "DIRECT" ? <button className="peer" onClick={() => conv.members?.filter((x) => x.id !== me.id).forEach((x) => person(x.id, x.name))}>{title(conv, me.id)}</button> : <b>{title(conv, me.id)}</b>}<small>{cloud ? "Chỉ mình bạn thấy · tệp được giữ lâu dài" : typing ? `${typing} đang nhập…`
+        : conv.type === "DIRECT" ? (other && online.has(other.id) ? "Đang hoạt động" : "Không hoạt động") : `${conv.members?.length} thành viên`}</small></div>
+      {!cloud && (["voice", "video"] as const).map((k) => <button key={k} className="head-btn" aria-label={k === "voice" ? "Gọi thoại" : "Gọi video"} title={k === "voice" ? "Gọi thoại" : "Gọi video"}
+        onClick={() => conv.type === "DIRECT" && other ? call(other.id, k === "video", other.name) : setCallKind(callKind === k ? "" : k)}>
+        <Icon name={k === "voice" ? "phone" : "video"} /></button>)}
+      {isGroup && <button className="head-btn" aria-label="Thông tin nhóm" title="Thông tin nhóm" onClick={() => setInfo(true)}>⋯</button>}
+    </div>
+    {callKind && <div className="call-pick"><b>{callKind === "video" ? "Gọi video cho ai?" : "Gọi thoại cho ai?"}</b>
+      {conv.members?.filter((m) => m.id !== me.id).map((m) =>
+        <button key={m.id} onClick={() => { call(m.id, callKind === "video", m.name); setCallKind(""); }}>{m.name}{online.has(m.id) ? " 🟢" : ""}</button>)}
+      {(conv.members?.length ?? 0) < 2 && <span>Chưa có thành viên khác để gọi.</span>}</div>}
+    <div className="scroll msgs" ref={box} onScroll={(e) => { const b = e.currentTarget; stick.current = b.scrollHeight - b.scrollTop - b.clientHeight < 80; }}>
+      {failed && <p className="system error">Không tải được tin nhắn: {failed} <button className="link" onClick={() => void load()}>Thử lại</button></p>}
+      {more && <button className="link" onClick={() => older().catch(tell)}>Xem tin cũ hơn</button>}
+      {list}
     </div>
     {menu && <MsgMenu top={!menu.deleted_at && !cloud ? <div className="react-row">{REACTS.map((e) =>
       <button key={e} aria-label={`Thả ${e}`} onClick={() => { setMenu(null); react(menu, e); }}>{e}</button>)}</div> : undefined} heading={menu.deleted_at ? "Tin nhắn đã thu hồi" : menu.body?.slice(0, 80) ?? menu.files[0]?.name ?? ""} actions={actions(menu)} close={() => setMenu(null)} />}
@@ -212,8 +220,8 @@ function Attachment({ f }: { f: Msg["files"][number] }) {
   }, [f.path, expired]);
   if (expired) return <i>Tệp "{f.name}" đã hết hạn</i>;
   return <span className="file">
-    {src && /^image\//.test(f.mime) ? <a className="photo" href={src} target="_blank" rel="noreferrer"><img src={src} alt={f.name} /></a>
-      : src && f.mime.startsWith("video/") ? <video src={src} controls playsInline preload="metadata" />
+    {src && /^image\//.test(f.mime) ? <a className="photo" href={src} target="_blank" rel="noreferrer"><img src={src} alt={f.name} loading="lazy" decoding="async" onLoad={(e) => { const b = e.currentTarget.closest(".msgs"); if (b && b.scrollHeight - b.scrollTop - b.clientHeight < e.currentTarget.height + 120) b.scrollTop = b.scrollHeight; }} /></a>
+      : src && f.mime.startsWith("video/") ? <video src={src} controls playsInline preload="none" />
       : src && f.mime.startsWith("audio/") ? <audio src={src} controls /> : <span>📄 {f.name}</span>}
     <a href={save}>Tải về · {size(f.size)}</a>
     {new Date(f.expires_at).getFullYear() < 9000 && <small>Máy chủ xoá ngày {new Date(f.expires_at).toLocaleDateString("vi-VN")}</small>}

@@ -5,6 +5,7 @@ import { passwordRule, strong } from "./password";
 import { Home } from "./Home";
 import { Banners } from "./Banners";
 import "./refresh";
+import "./mobile";
 import "./style.css";
 
 type Field = [name: string, label: string, type?: string];

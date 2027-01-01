@@ -1,5 +1,6 @@
 // Xem trước ảnh chụp màn hình rồi mới gửi
 export function preview(blob: Blob) {
+  if (!window.HTMLDialogElement) return Promise.resolve(window.confirm("Gửi ảnh chụp màn hình?"));
   return new Promise<boolean>((done) => {
     const d = document.createElement("dialog"); d.className = "ask";
     const form = document.createElement("form"); form.method = "dialog";
